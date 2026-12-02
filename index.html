@@ -309,7 +309,6 @@ button.cell:hover{border-color:var(--line)}
 .lockbox input{font-size:22px;text-align:center;letter-spacing:6px;padding:12px;border:2px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
 .lockbox .primary{padding:12px;font-size:16px}
 .lockbox .brand{justify-content:center}
-#adminBtn{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -1075,8 +1074,10 @@ const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const b64e=u=>{let s='';new Uint8Array(u).forEach(x=>s+=String.fromCharCode(x));return btoa(s)};
 const Store={docs:{},remote:{},listeners:new Set(),
   get(path){
-    if(path.startsWith('kids/')){const k=this.docs[path];if(!k)return undefined;const r=this.remote['routine/'+path.slice(5)];return r&&Array.isArray(r.routine)?{...k,routine:r.routine}:k}
-    return this.remote[path]!==undefined?this.remote[path]:this.docs[path];
+    const rv=this.remote[path];
+    if(rv&&rv.deleted)return undefined;
+    if(path.startsWith('kids/')){const k=rv||this.docs[path];if(!k)return undefined;const r=this.remote['routine/'+path.slice(5)];return r&&Array.isArray(r.routine)?{...k,routine:r.routine}:k}
+    return rv!==undefined?rv:this.docs[path];
   },
   notify(){this.listeners.forEach(f=>{try{f()}catch(e){}})}
 };
@@ -1102,13 +1103,22 @@ const Remote={url:'',pending:0,
   log(row){if(this.url)fetch(this.url,{method:'POST',body:JSON.stringify({op:'log',row})}).catch(()=>{})}
 };
 const shimDb={
-  collection(p){return {onSnapshot(next){const f=()=>next({docs:Object.keys(Store.docs).filter(k=>k.startsWith(p+'/')&&k.split('/').length===2).map(snapOf)});Store.listeners.add(f);setTimeout(f,0);return()=>Store.listeners.delete(f)}}},
+  collection(p){return {onSnapshot(next){const f=()=>next({docs:[...new Set([...Object.keys(Store.docs),...Object.keys(Store.remote)])].filter(k=>k.startsWith(p+'/')&&k.split('/').length===2&&Store.get(k)!==undefined).map(snapOf)});Store.listeners.add(f);setTimeout(f,0);return()=>Store.listeners.delete(f)}}},
   doc(path){return {
     onSnapshot(next){let last;const f=()=>{const s=JSON.stringify(Store.get(path)??null);if(s!==last){last=s;next(snapOf(path))}};Store.listeners.add(f);setTimeout(f,0);return()=>Store.listeners.delete(f)},
     async get(){return snapOf(path)},
-    async set(body){if(path.startsWith('kids/'))return Remote.set('routine/'+path.slice(5),{routine:body.routine||[]});return Remote.set(path,body)},
+    async set(body){
+      if(path.startsWith('kids/')){
+        const cur=Store.get(path)||{},strip=o=>JSON.stringify({...o,routine:null,id:null});
+        // 매일 할 일만 바뀌면 그것만 따로 저장 (시간표 원본은 그대로)
+        if(Store.get(path)&&strip(cur)===strip(body))return Remote.set('routine/'+path.slice(5),{routine:body.routine||[]});
+        await Remote.set(path,body);
+        if(Store.remote['routine/'+path.slice(5)])await Remote.set('routine/'+path.slice(5),{routine:body.routine||[]});
+        return;
+      }
+      return Remote.set(path,body)},
     async update(body){return this.set({...(Store.get(path)||{}),...body})},
-    async delete(){return Remote.set(path,null)}
+    async delete(){return Remote.set(path,Store.docs[path]?{deleted:true}:null)}
   }}
 };
 window.onCheck=(kidId,date,key,done)=>{
