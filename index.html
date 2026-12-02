@@ -330,6 +330,11 @@ button.cell:hover{border-color:var(--line)}
 .check.mchk{width:28px;height:28px;border-width:2px;margin-top:4px}
 .check.mchk svg{width:14px;height:14px}
 .readok{color:var(--ok);font-weight:700}
+.bubble.quote{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1.5px dashed var(--kid);flex:1;min-width:0}
+.bubble.quote .qtag{font-size:11px;font-weight:700;color:var(--kid)}
+.bubble.quote b{font-size:14px;line-height:1.4}
+.bubble.quote .qt{font-size:12px;color:var(--muted);line-height:1.4}
+.bubble.quote .qs{font-size:10.5px;color:var(--muted)}
 /* 날씨 칸 작게 */
 .panel.wx{padding:10px 12px}
 .wxh{margin-bottom:6px}
@@ -515,13 +520,19 @@ function toggleRead(who,id){
   const path=`msgs/${S.kidId}-${who}-read`,b={ids};write(path,()=>S.db.doc(path).set(b));
 }
 function fmtAt(t){if(!t)return '';const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()<12?'오전':'오후'} ${h12(d.getHours()*60+d.getMinutes())}`}
+const QUOTES=[{"e": "지금 할 수 있는 일은 지금 하자.", "t": "“내가 나를 위하지 않으면 누가 나를 위하랴? 지금이 아니면 언제?”", "s": "탈무드 「피르케이 아보트」 1:14 · 힐렐"}, {"e": "말보다 행동으로 보여 주자. 친구를 웃는 얼굴로 맞이하자.", "t": "“말은 적게 하고 행동은 많이 하라. 모든 사람을 밝은 얼굴로 맞이하라.”", "s": "탈무드 「피르케이 아보트」 1:15 · 샴마이"}, {"e": "친구 마음이 되어 보기 전에는 함부로 탓하지 말자.", "t": "“친구의 자리에 서 보기 전에는 그를 판단하지 마라.”", "s": "탈무드 「피르케이 아보트」 2:4 · 힐렐"}, {"e": "다 못 해도 괜찮아. 포기하지만 말자.", "t": "“일을 다 끝내는 것이 네 의무는 아니지만, 그만둘 자유도 없다.”", "s": "탈무드 「피르케이 아보트」 2:16 · 랍비 타르폰"}, {"e": "누구에게서든 배울 점이 있어.", "t": "“누가 지혜로운가? 모든 사람에게서 배우는 사람이다.”", "s": "탈무드 「피르케이 아보트」 4:1 · 벤 조마"}, {"e": "화가 날 때 참는 사람이 진짜 힘센 사람이야.", "t": "“누가 강한가? 자기 마음을 다스리는 사람이다.”", "s": "탈무드 「피르케이 아보트」 4:1 · 벤 조마"}, {"e": "지금 가진 것에 고마워하면 마음이 부자가 돼.", "t": "“누가 부자인가? 자기가 가진 것에 기뻐하는 사람이다.”", "s": "탈무드 「피르케이 아보트」 4:1 · 벤 조마"}, {"e": "내가 먼저 친구를 존중하면 나도 존중받아.", "t": "“누가 존경받는가? 다른 사람을 존중하는 사람이다.”", "s": "탈무드 「피르케이 아보트」 4:1 · 벤 조마"}, {"e": "어떤 친구도 무시하지 말자.", "t": "“어떤 사람도 업신여기지 마라.”", "s": "탈무드 「피르케이 아보트」 4:3 · 벤 아자이"}, {"e": "겉모습보다 마음이 더 중요해.", "t": "“그릇을 보지 말고 그 안에 든 것을 보라.”", "s": "탈무드 「피르케이 아보트」 4:20 · 랍비 메이르"}, {"e": "친구의 행동을 좋은 쪽으로 생각해 주자.", "t": "“모든 사람을 좋은 쪽으로 판단하라.”", "s": "탈무드 「피르케이 아보트」 1:6 · 여호수아 벤 페라히아"}, {"e": "아무도 안 할 때 내가 먼저 바르게 하자.", "t": "“사람다운 사람이 없는 곳에서는 네가 사람다운 사람이 되어라.”", "s": "탈무드 「피르케이 아보트」 2:5 · 힐렐"}, {"e": "아는 것보다 해 보는 것이 더 중요해.", "t": "“배우는 것보다 행하는 것이 중요하다.”", "s": "탈무드 「피르케이 아보트」 1:17 · 시몬 벤 감리엘"}, {"e": "친구의 마음을 내 마음처럼 아껴 주자.", "t": "“친구의 명예를 네 것처럼 소중히 여겨라.”", "s": "탈무드 「피르케이 아보트」 2:10 · 랍비 엘리에제르"}, {"e": "내가 싫은 일은 친구에게도 하지 말자.", "t": "“네가 싫어하는 것을 이웃에게 하지 마라.”", "s": "탈무드 「샤바트」 31a · 힐렐"}, {"e": "선생님, 친구, 동생 모두에게서 배울 수 있어.", "t": "“선생님께 많이 배웠고, 친구들에게 더 많이, 제자들에게서 가장 많이 배웠다.”", "s": "탈무드 「타아니트」 7a · 랍비 하니나"}, {"e": "한 사람 한 사람이 모두 소중해.", "t": "“한 사람을 살리는 것은 온 세상을 살리는 것과 같다.”", "s": "미쉬나 「산헤드린」 4:5"}, {"e": "배운 것을 다시 해 보면 즐거워져.", "t": "“배우고 때때로 익히면 또한 기쁘지 아니한가.”", "s": "「논어」 학이편 1장 · 공자"}, {"e": "친구들 모두가 나의 선생님이야.", "t": "“세 사람이 함께 길을 가면 그중에 반드시 나의 스승이 있다.”", "s": "「논어」 술이편 · 공자"}, {"e": "모르는 건 모른다고 말하는 것도 용기야.", "t": "“아는 것을 안다 하고, 모르는 것을 모른다 하는 것이 진짜 아는 것이다.”", "s": "「논어」 위정편 17장 · 공자"}, {"e": "내가 싫은 건 남에게도 시키지 말자.", "t": "“내가 원하지 않는 것을 남에게 하지 마라.”", "s": "「논어」 위령공편 · 공자"}, {"e": "실수는 괜찮아. 고치면 돼.", "t": "“잘못하고도 고치지 않는 것, 이것을 잘못이라 한다.”", "s": "「논어」 위령공편 · 공자"}, {"e": "착한 마음을 가진 사람 곁에는 늘 친구가 있어.", "t": "“덕이 있는 사람은 외롭지 않고 반드시 이웃이 있다.”", "s": "「논어」 이인편 · 공자"}, {"e": "큰일도 작은 한 걸음부터 시작해.", "t": "“천 리 길도 발밑 한 걸음에서 시작된다.”", "s": "「도덕경」 64장 · 노자"}, {"e": "물처럼 부드럽고 겸손한 사람이 가장 훌륭해.", "t": "“가장 좋은 것은 물과 같다.”", "s": "「도덕경」 8장 · 노자"}, {"e": "천천히 해도 꾸준히 하면 해낼 수 있어.", "t": "토끼와 거북이 경주에서 꾸준히 걸은 거북이 이겼어요.", "s": "「이솝 우화」 토끼와 거북"}, {"e": "미리 준비하면 나중에 웃을 수 있어.", "t": "여름에 부지런히 모은 개미는 겨울에 배고프지 않았어요.", "s": "「이솝 우화」 개미와 베짱이"}, {"e": "작은 친절도 언젠가 큰 도움으로 돌아와.", "t": "사자가 놓아준 작은 생쥐가 그물에 걸린 사자를 구해 주었어요.", "s": "「이솝 우화」 사자와 생쥐"}, {"e": "고운 말을 하면 고운 말이 돌아와.", "t": "“가는 말이 고와야 오는 말이 곱다.”", "s": "우리 속담"}, {"e": "작은 것도 꾸준히 모으면 커져.", "t": "“티끌 모아 태산.”", "s": "우리 속담"}, {"e": "서로 도우면 어려운 일도 쉬워져.", "t": "“백지장도 맞들면 낫다.”", "s": "우리 속담"}];
+function quoteFor(d){const n=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(d.getFullYear(),0,1))/864e5);return QUOTES[n%QUOTES.length]}
 function msgPanel(){
   const momSide=!!S.admin;
   const box=(who,title,canWrite,canRead,reader,ph)=>{
     const items=((S.msgs||{})[who]||[]).slice().reverse(),reads=(S.reads||{})[who]||{};
     const list=items.length?items.map(v=>{const r=reads[v.id];
       return `<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="${who}" data-mid="${esc(v.id)}" aria-pressed="${!!r}" aria-label="${title} 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>${canWrite?`<button type="button" class="bubble ebtn" data-msg="${who}" data-mid="${esc(v.id)}">${esc(v.text)}</button>`:`<p class="bubble">${esc(v.text)}</p>`}</div><span class="msgt">${esc(fmtAt(v.at))}${r?` · <b class="readok" title="${esc(fmtAt(r))}">확인 ✓</b>`:''}</span></div>`}).join(''):`<p class="bubble empty">${ph}</p>`;
-    return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canWrite?`<button class="editlink" type="button" data-msg="${who}">+ 쓰기</button>`:''}</div>${list}</div>`;
+    let qhtml='';
+    if(who==='mom'){const q=quoteFor(S.date),qid='q-'+ymd(S.date),r=reads[qid];
+      qhtml=`<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="mom" data-mid="${qid}" aria-pressed="${!!r}" aria-label="오늘의 한마디 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button><div class="bubble quote"><span class="qtag">오늘의 한마디</span><b>${esc(q.e)}</b><span class="qt">${esc(q.t)}</span><span class="qs">${esc(q.s)}</span></div></div>${r?`<span class="msgt"><b class="readok">확인 ✓</b></span>`:''}</div>`;}
+    const body=(who==='mom'&&!items.length)?qhtml:qhtml+list;
+    return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canWrite?`<button class="editlink" type="button" data-msg="${who}">+ 쓰기</button>`:''}</div>${body}</div>`;
   };
   return `<div class="panel msgs">${box('mom','엄마가 할 말',momSide&&S.canWrite,!momSide&&S.canWrite,'내가','아직 엄마 말이 없어요')}${box('kid','내가 할 말',!momSide&&S.canWrite,momSide&&S.canWrite,'엄마','엄마에게 하고 싶은 말을 써 보세요')}</div>`;
 }
