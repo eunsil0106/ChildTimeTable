@@ -337,7 +337,7 @@ button.cell:hover{border-color:var(--line)}
 .check.mchk{width:28px;height:28px;border-width:2px;margin-top:4px}
 .check.mchk svg{width:14px;height:14px}
 .readok{color:var(--ok);font-weight:700}
-.bubble.quote{display:flex;flex-direction:column;gap:3px;background:var(--surface);border:1.5px dashed var(--kid);flex:1;min-width:0}
+.bubble.quote{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
 .bubble.quote .qtag{font-size:11px;font-weight:700;color:var(--kid)}
 .bubble.quote b{font-size:12.5px;line-height:1.4}
 .bubble.quote .qt{font-size:12px;color:var(--muted);line-height:1.4}
@@ -569,10 +569,14 @@ function putMsgs(who,items){
   S.msgs={...S.msgs,[who]:items};render();
   const path=`msgs/${S.kidId}-${who}`,b={items:clone(items)};write(path,()=>S.db.doc(path).set(b));
 }
+// 아이 말은 쓴 날에만 보여요 (다음 날에는 사라져요)
+const msgDay=x=>x.date||ymd(new Date(x.at||0));
+function msgsFor(who){const all=(S.msgs||{})[who]||[];return who==='kid'?all.filter(x=>msgDay(x)===ymd(S.date)):all}
 function saveMsg(who,id,text){
   let items=[...((S.msgs||{})[who]||[])];
+  if(who==='kid'&&!id&&text)items=items.filter(x=>msgDay(x)===ymd(S.date));
   if(id){items=text?items.map(x=>x.id===id?{...x,text,at:Date.now()}:x):items.filter(x=>x.id!==id)}
-  else if(text){items.push({id:uid(),text,at:Date.now()});items=items.slice(-MSG_MAX)}
+  else if(text){items.push({id:uid(),text,at:Date.now(),...(who==='kid'?{date:ymd(S.date)}:{})});items=items.slice(-MSG_MAX)}
   putMsgs(who,items);
 }
 function toggleRead(who,id){
@@ -588,7 +592,7 @@ function quoteFor(d){const n=Math.floor((new Date(d.getFullYear(),d.getMonth(),d
 function msgPanel(){
   const momSide=!!S.admin;
   const box=(who,title,canWrite,canRead,reader,ph)=>{
-    const items=((S.msgs||{})[who]||[]).slice().reverse(),reads=(S.reads||{})[who]||{};
+    const items=msgsFor(who).slice().reverse(),reads=(S.reads||{})[who]||{};
     const list=items.length?items.map(v=>{const r=reads[v.id];
       return `<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="${who}" data-mid="${esc(v.id)}" aria-pressed="${!!r}" aria-label="${title} 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>${canWrite?`<button type="button" class="bubble ebtn" data-msg="${who}" data-mid="${esc(v.id)}">${esc(v.text)}</button>`:`<p class="bubble">${esc(v.text)}</p>`}</div><span class="msgt">${esc(fmtAt(v.at))}${r?` · <b class="readok" title="${esc(fmtAt(r))}">확인 ✓</b>`:''}</span></div>`}).join(''):`<p class="bubble empty">${ph}</p>`;
     let qhtml='';
@@ -1109,7 +1113,7 @@ function renderModal(){
       ${day.supplies?`<p class="supp"><b>준비물</b> ${esc(day.supplies)}</p>`:''}
       <div class="actions">${S.admin&&m.ev?`<button class="ghost grow" type="button" data-edite="${esc(m.ev)}">학교 시간 고치기</button>`:''}<button class="primary" type="button" data-act="close">닫기</button></div></div>`;
   }else if(m.type==='msg'){
-    const items=(S.msgs||{})[m.who]||[],cur=m.id?((items.find(x=>x.id===m.id)||{}).text||''):'';
+    const items=msgsFor(m.who),cur=m.id?((items.find(x=>x.id===m.id)||{}).text||''):'';
     const full=!m.id&&items.length>=MSG_MAX;
     h=`<form class="sheet" id="msgForm"><h3>${m.who==='mom'?'엄마가 할 말':'내가 할 말'}${m.id?' 고치기':''}</h3><p>${esc(kid().name)}${m.who==='mom'?'에게 남길 말이에요.':'이(가) 엄마에게 남길 말이에요.'} 최대 ${MSG_MAX}개까지 남아요.</p>
       ${full?`<p class="notice">${MSG_MAX}개가 꽉 찼어요. 저장하면 가장 오래된 말이 지워져요.</p>`:''}
@@ -1386,7 +1390,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261202224130';
+const APP_BUILD='b-20261202225014';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
