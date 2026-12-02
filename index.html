@@ -359,6 +359,26 @@ button.cell:hover{border-color:var(--line)}
 .check.mchk{width:16px;height:16px;border-width:2px;margin-top:9px}
 .check.mchk svg{width:10px;height:10px}
 @media (max-width:640px){.check{width:20px;height:20px}.check svg{width:12px;height:12px}.check.mchk{width:16px;height:16px}}
+
+/* 날씨 칸 한 번 더 작게 (2/3) */
+.panel.wx{padding:7px 9px}
+.wxh{margin-bottom:4px}
+.wxh b{font-size:12px}
+.wxh .pc{font-size:10.5px}
+.wxg{gap:4px}
+.wxadv{margin-bottom:4px}
+.adv{padding:2px 7px;border-radius:8px;border-width:1px}
+.adv b{font-size:12.5px}
+.adv span{font-size:10.5px}
+.wxp{padding:2px 6px;gap:5px;border-radius:8px}
+.wxi{width:20px;height:20px}
+.wxt{font-size:13.5px}
+.wxl,.wxr{font-size:10px}
+.wxtip{margin-top:4px;font-size:11px}
+@media (max-width:640px){.wxi{width:20px;height:20px}.wxt{font-size:13.5px}.wxp{padding:2px 6px;gap:5px}}
+.wxm{display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline}
+.wxl{grid-column:1/-1}
+.adv span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -630,7 +650,7 @@ function weatherPanel(d){
   const W=S.weather;if(!W.days)return '';
   const w=W.days[ymd(d)];
   if(!w)return `<div class="panel wx"><div class="wxh"><b>${esc(W.place||'')} 날씨</b></div><p class="pc" style="margin:0">이 날의 날씨 예보가 없어요.</p></div>`;
-  const part=(lab,p)=>p?`<div class="wxp">${wxIcon(p.sky)}<div class="wxm"><span class="wxl">${lab} · ${esc(p.sky)}</span><span class="wxt">${p.tmin===p.tmax?esc(p.tmin):esc(p.tmin)+'~'+esc(p.tmax)}°</span><span class="wxr${p.pop>=50?' hi':''}">${p.kind==='눈'?'눈':'비'} 올 확률 ${esc(p.pop)}%</span></div></div>`:`<div class="wxp"><div class="wxm"><span class="wxl">${lab}</span><span class="pc">예보 없음</span></div></div>`;
+  const part=(lab,p)=>p?`<div class="wxp">${wxIcon(p.sky)}<div class="wxm"><span class="wxl">${lab} · ${esc(p.sky)}</span><span class="wxt">${p.tmin===p.tmax?esc(p.tmin):esc(p.tmin)+'~'+esc(p.tmax)}°</span><span class="wxr${p.pop>=50?' hi':''}">${p.kind==='눈'?'눈':'비'} ${esc(p.pop)}%</span></div></div>`:`<div class="wxp"><div class="wxm"><span class="wxl">${lab}</span><span class="pc">예보 없음</span></div></div>`;
   const ps=[w.am,w.pm].filter(Boolean);
   const lo=Math.min(...ps.map(p=>+p.tmin)),pop=Math.max(...ps.map(p=>+p.pop||0)),snow=ps.some(p=>p.kind==='눈'&&p.pop>=30);
   const cloth=lo<=-5?['아주 추워요','패딩·장갑·목도리','cold']:lo<=4?['추워요','두꺼운 외투 입어요','cold']:lo<=11?['썀쌀해요','겉옷 챙겨요','cool']:lo<=19?['선선해요','얇은 겉옷이면 돼요','mild']:lo<=26?['따뜻해요','가볍게 입어요','mild']:['더워요','물 챙겨요','hot'];
