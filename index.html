@@ -320,7 +320,11 @@ button.cell:hover{border-color:var(--line)}
 .bubble{margin:0;padding:8px 10px;border-radius:12px;background:var(--kid-soft);font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
 .msg.kid .bubble{background:var(--sunk)}
 .bubble.empty{color:var(--muted);font-size:12.5px;background:var(--bg)}
-.msgt{font-size:11px;color:var(--muted)}
+.msgt{font-size:11px;color:var(--muted);padding-left:22px}
+.mitem{display:flex;flex-direction:column;gap:2px}
+.msg{gap:6px}
+.bubble.ebtn{border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}
+.bubble.ebtn:hover{outline:2px solid var(--kid)}
 .mrow{display:flex;align-items:flex-start;gap:6px;min-width:0}
 .mrow .bubble{flex:1;min-width:0}
 .check.mchk{width:28px;height:28px;border-width:2px;margin-top:4px}
@@ -474,38 +478,52 @@ function planExtras(){
   if(S.admin)h+=`<button class="danger${S.planArmed?' armed':''}" type="button" data-act="delplan" style="align-self:flex-start">${S.planArmed?'한 번 더 누르면 이 주 계획을 지워요':'이 주 학습계획 지우기'}</button>`;
   return h;
 }
-// 엄마 말과 아이 말은 따로 저장해요 (서로의 확인 표시를 덮어쓰지 않게)
-const msgPath=who=>`msgs/${S.kidId}-${who}`;
+// 할 말: 엄마 말 / 아이 말은 각각 최대 3개. 확인 표시는 읽는 사람이 따로 저장해요 (서로 덮어쓰지 않게)
+const MSG_MAX=3;
 function ensureMsgs(){
   const key=S.kidId||null;
   if(key===S.msgsKey||!S.db)return;
   if(S.unsubMsgs){S.unsubMsgs.forEach(f=>f());S.unsubMsgs=null}
-  S.msgsKey=key;S.msgs={};
+  S.msgsKey=key;S.msgs={mom:[],kid:[]};S.reads={mom:{},kid:{}};
   if(!key)return;
-  S.unsubMsgs=['mom','kid'].map(who=>{const path=`msgs/${key}-${who}`;return S.db.doc(path).onSnapshot(s=>{if(S.msgsKey!==key)return;const m={...S.msgs};if(s.exists&&s.data()&&s.data().text)m[who]=clone(s.data());else delete m[who];S.msgs=m;render()},()=>{})});
+  const subs=[];
+  for(const who of ['mom','kid']){
+    subs.push(S.db.doc(`msgs/${key}-${who}`).onSnapshot(sn=>{if(S.msgsKey!==key)return;const d=sn.exists?sn.data():null;
+      let items=d&&Array.isArray(d.items)?d.items:(d&&d.text?[{id:'m0',text:d.text,at:d.at||0}]:[]);
+      S.msgs={...S.msgs,[who]:clone(items)};render()},()=>{}));
+    subs.push(S.db.doc(`msgs/${key}-${who}-read`).onSnapshot(sn=>{if(S.msgsKey!==key)return;const d=sn.exists?sn.data():null;
+      S.reads={...S.reads,[who]:clone((d&&d.ids)||{})};render()},()=>{}));
+  }
+  S.unsubMsgs=subs;
 }
-function putMsg(who,val){
-  const path=msgPath(who),m={...S.msgs};
-  if(val)m[who]=val;else delete m[who];
-  S.msgs=m;render();
-  const b=val?clone(val):null;write(path,()=>b?S.db.doc(path).set(b):S.db.doc(path).delete());
-}
-function saveMsg(who,text){
+function putMsgs(who,items){
   if(!S.db||!S.kidId)return;
-  putMsg(who,text?{text,at:Date.now()}:null);
+  S.msgs={...S.msgs,[who]:items};render();
+  const path=`msgs/${S.kidId}-${who}`,b={items:clone(items)};write(path,()=>S.db.doc(path).set(b));
 }
-function toggleRead(who){
+function saveMsg(who,id,text){
+  let items=[...((S.msgs||{})[who]||[])];
+  if(id){items=text?items.map(x=>x.id===id?{...x,text,at:Date.now()}:x):items.filter(x=>x.id!==id)}
+  else if(text){items.push({id:uid(),text,at:Date.now()});items=items.slice(-MSG_MAX)}
+  putMsgs(who,items);
+}
+function toggleRead(who,id){
   if(!S.db||!S.kidId||!S.canWrite)return;
-  const v=(S.msgs||{})[who];if(!v||!v.text)return;
-  putMsg(who,{...v,read:!v.read,readAt:v.read?null:Date.now()});
+  const ids={...((S.reads||{})[who]||{})};
+  if(ids[id])delete ids[id];else ids[id]=Date.now();
+  S.reads={...S.reads,[who]:ids};render();
+  const path=`msgs/${S.kidId}-${who}-read`,b={ids};write(path,()=>S.db.doc(path).set(b));
 }
 function fmtAt(t){if(!t)return '';const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()<12?'오전':'오후'} ${h12(d.getHours()*60+d.getMinutes())}`}
 function msgPanel(){
-  const m=S.msgs||{};
-  const box=(who,title,canEdit,ph,canRead,reader)=>{const v=m[who];
-    const chk=v&&v.text?`<button class="check mchk" type="button" data-readmsg="${who}" aria-pressed="${!!v.read}" aria-label="${title} 확인${v.read?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>`:'';
-    return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canEdit?`<button class="editlink" type="button" data-msg="${who}">${v&&v.text?'고치기':'쓰기'}</button>`:''}</div>${v&&v.text?`<div class="mrow">${chk}<p class="bubble">${esc(v.text)}</p></div><span class="msgt">${esc(fmtAt(v.at))}${v.read?` · <b class="readok" title="${esc(fmtAt(v.readAt))}">${reader} 확인 ✓</b>`:''}</span>`:`<p class="bubble empty">${ph}</p>`}</div>`};
-  return `<div class="panel msgs">${box('mom','엄마가 할 말',S.admin&&S.canWrite,'아직 엄마 말이 없어요',S.canWrite,'내가')}${box('kid','내가 할 말',S.canWrite,'엄마에게 하고 싶은 말을 써 보세요',S.admin&&S.canWrite,'엄마')}</div>`;
+  const momSide=!!S.admin;
+  const box=(who,title,canWrite,canRead,reader,ph)=>{
+    const items=((S.msgs||{})[who]||[]).slice().reverse(),reads=(S.reads||{})[who]||{};
+    const list=items.length?items.map(v=>{const r=reads[v.id];
+      return `<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="${who}" data-mid="${esc(v.id)}" aria-pressed="${!!r}" aria-label="${title} 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>${canWrite?`<button type="button" class="bubble ebtn" data-msg="${who}" data-mid="${esc(v.id)}">${esc(v.text)}</button>`:`<p class="bubble">${esc(v.text)}</p>`}</div><span class="msgt">${esc(fmtAt(v.at))}${r?` · <b class="readok" title="${esc(fmtAt(r))}">확인 ✓</b>`:''}</span></div>`}).join(''):`<p class="bubble empty">${ph}</p>`;
+    return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canWrite?`<button class="editlink" type="button" data-msg="${who}">+ 쓰기</button>`:''}</div>${list}</div>`;
+  };
+  return `<div class="panel msgs">${box('mom','엄마가 할 말',momSide&&S.canWrite,!momSide&&S.canWrite,'내가','아직 엄마 말이 없어요')}${box('kid','내가 할 말',!momSide&&S.canWrite,momSide&&S.canWrite,'엄마','엄마에게 하고 싶은 말을 써 보세요')}</div>`;
 }
 function ensureChecks(){
   ensureMeals();ensurePlan();ensureMsgs();
@@ -992,10 +1010,12 @@ function renderModal(){
       ${day.supplies?`<p class="supp"><b>준비물</b> ${esc(day.supplies)}</p>`:''}
       <div class="actions">${S.admin&&m.ev?`<button class="ghost grow" type="button" data-edite="${esc(m.ev)}">학교 시간 고치기</button>`:''}<button class="primary" type="button" data-act="close">닫기</button></div></div>`;
   }else if(m.type==='msg'){
-    const cur=((S.msgs||{})[m.who]||{}).text||'';
-    h=`<form class="sheet" id="msgForm"><h3>${m.who==='mom'?'엄마가 할 말':'내가 할 말'}</h3><p>${esc(kid().name)}${m.who==='mom'?'에게 남길 말이에요.':'이(가) 엄마에게 남길 말이에요.'}</p>
+    const items=(S.msgs||{})[m.who]||[],cur=m.id?((items.find(x=>x.id===m.id)||{}).text||''):'';
+    const full=!m.id&&items.length>=MSG_MAX;
+    h=`<form class="sheet" id="msgForm"><h3>${m.who==='mom'?'엄마가 할 말':'내가 할 말'}${m.id?' 고치기':''}</h3><p>${esc(kid().name)}${m.who==='mom'?'에게 남길 말이에요.':'이(가) 엄마에게 남길 말이에요.'} 최대 ${MSG_MAX}개까지 남아요.</p>
+      ${full?`<p class="notice">${MSG_MAX}개가 꽉 찼어요. 저장하면 가장 오래된 말이 지워져요.</p>`:''}
       <label class="field">내용<textarea id="f-msg" maxlength="200" style="min-height:110px">${esc(cur)}</textarea></label>
-      <div class="actions">${cur?'<button class="danger grow" type="button" data-act="delmsg">지우기</button>':''}<button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
+      <div class="actions">${m.id?'<button class="danger grow" type="button" data-act="delmsg">지우기</button>':''}<button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
   }else if(m.type==='planpreview'){
     const keys=Object.keys(m.doc.days).sort();
     h=`<form class="sheet" id="ppForm"><h3>${esc(m.kidName)} 주간학습안내를 읽었어요</h3>
@@ -1047,7 +1067,8 @@ document.addEventListener('submit',ev=>{
     const rs=clone(kid().routine||[]);const i=rs.findIndex(x=>x.id===r.id);if(i>=0)rs[i]=r;else rs.push(r);
     saveKid(S.kidId,{routine:rs});closeModal();toast('저장했어요');
   }else if(f.id==='msgForm'){
-    saveMsg(m.who,$('#f-msg').value.trim());closeModal();toast('저장했어요');
+    const t=$('#f-msg').value.trim();if(!t&&!m.id){closeModal();return}
+    saveMsg(m.who,m.id||null,t);closeModal();toast(t?'저장했어요':'지웠어요');
   }else if(f.id==='ppForm'){
     const {path,doc}=m;
     if(S.db)write(path,()=>S.db.doc(path).set(clone(doc)));
@@ -1097,8 +1118,8 @@ document.addEventListener('click',ev=>{
   if(d.day!==undefined){const n=+d.day;S.date=n===0?new Date():new Date(S.date.getFullYear(),S.date.getMonth(),S.date.getDate()+n);ensureChecks();render();return}
   if(d.mon){S.month=new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mon),1);ensureChecks();render();return}
   if(d.goto){const [y,m,dd]=d.goto.split('-').map(Number);S.date=new Date(y,m-1,dd);S.tab='today';ensureChecks();render();return}
-  if(d.readmsg){toggleRead(d.readmsg);return}
-  if(d.msg){openModal({type:'msg',who:d.msg});return}
+  if(d.readmsg){toggleRead(d.readmsg,d.mid);return}
+  if(d.msg){openModal({type:'msg',who:d.msg,id:d.mid||null});return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
   if(d.dayplan){openModal({type:'dayplan',date:d.dayplan,ev:d.ev});return}
   if(d.edite&&S.admin){const e=(kid().events||[]).find(x=>x.id===d.edite);if(e)openModal({type:'event',data:clone(e)});return}
@@ -1106,7 +1127,7 @@ document.addEventListener('click',ev=>{
   switch(d.act){
     case 'close':closeModal();break;
     case 'stopread':S.ctl?.abort();break;
-    case 'delmsg':{const who=S.modal.who;closeModal();saveMsg(who,'');toast('지웠어요');break}
+    case 'delmsg':{const {who,id}=S.modal;closeModal();saveMsg(who,id,'');toast('지웠어요');break}
     case 'delplan':{
       if(!S.planArmed){S.planArmed=true;render();break}
       const path=S.planKey;S.planArmed=false;S.plan={};
