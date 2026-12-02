@@ -31,6 +31,11 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // 휴대폰의 '글자 크기' 설정 때문에 글자가 커져 줄바꿈되지 않도록, 페이지 원래 크기로 보여요
+        s.setTextZoom(100);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(false);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
