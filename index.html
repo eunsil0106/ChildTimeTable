@@ -593,7 +593,7 @@ function msgPanel(){
       return `<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="${who}" data-mid="${esc(v.id)}" aria-pressed="${!!r}" aria-label="${title} 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>${canWrite?`<button type="button" class="bubble ebtn" data-msg="${who}" data-mid="${esc(v.id)}">${esc(v.text)}</button>`:`<p class="bubble">${esc(v.text)}</p>`}</div><span class="msgt">${esc(fmtAt(v.at))}${r?` · <b class="readok" title="${esc(fmtAt(r))}">확인 ✓</b>`:''}</span></div>`}).join(''):`<p class="bubble empty">${ph}</p>`;
     let qhtml='';
     if(who==='mom'){const q=quoteFor(S.date),qid='q-'+ymd(S.date),r=reads[qid];
-      qhtml=`<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="mom" data-mid="${qid}" aria-pressed="${!!r}" aria-label="오늘의 한마디 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button><div class="bubble quote"><span class="qtag">오늘의 한마디</span><b title="${esc(q.t)} (${esc(q.s)})">${esc(q.e)}</b></div></div>${r?`<span class="msgt"><b class="readok">확인 ✓</b></span>`:''}</div>`;}
+      qhtml=`<div class="mitem"><div class="mrow"><button class="check mchk" type="button" data-readmsg="mom" data-mid="${qid}" aria-pressed="${!!r}" aria-label="오늘의 한마디 확인${r?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button><div class="bubble quote"><b title="${esc(q.t)} (${esc(q.s)})">${esc(q.e)}</b></div></div>${r?`<span class="msgt"><b class="readok">확인 ✓</b></span>`:''}</div>`;}
     const body=(who==='mom'&&!items.length)?qhtml:qhtml+list;
     return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canWrite?`<button class="editlink" type="button" data-msg="${who}">+ 쓰기</button>`:''}</div>${body}</div>`;
   };
@@ -1386,7 +1386,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261202224042';
+const APP_BUILD='b-20261202224130';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
