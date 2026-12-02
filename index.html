@@ -229,6 +229,8 @@ button.cell:hover{border-color:var(--line)}
 .daypick label{position:relative}
 .daypick input{position:absolute;opacity:0;inset:0;cursor:pointer}
 .daypick span{display:inline-grid;place-items:center;width:40px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;color:var(--ink)}
+.daypick.seg span{width:auto;padding:0 14px}
+.once{display:inline-block;font-size:10px;font-weight:700;background:var(--kid);color:#fff;border-radius:6px;padding:0 5px;margin-right:4px;vertical-align:1px}
 .daypick input:checked + span{background:var(--kid);border-color:var(--kid);color:#fff}
 .daypick input:focus-visible + span{outline:3px solid var(--kid);outline-offset:2px}
 .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;align-items:center}
@@ -474,7 +476,7 @@ function saveKid(id,patch){
 /* ---------- items for a day ---------- */
 function itemsFor(k,date){
   const dow=date.getDay();
-  const ev=(k?.events||[]).filter(e=>(e.days||[]).includes(dow)).sort((a,b)=>toMin(a.start)-toMin(b.start)||toMin(a.end)-toMin(b.end));
+  const ev=(k?.events||[]).filter(e=>e.date?e.date===ymd(date):(e.days||[]).includes(dow)).sort((a,b)=>toMin(a.start)-toMin(b.start)||toMin(a.end)-toMin(b.end));
   const rt=(k?.routine||[]).filter(r=>!r.days||r.days.includes(dow));
   const td=((S.checks.todos||{})[ymd(date)]||[]);
   return {ev,rt,td,keys:[...ev.map(e=>'e:'+e.id),...td.map(t=>'t:'+t.id),...rt.map(r=>'r:'+r.id)]};
@@ -691,7 +693,7 @@ function renderToday(k){
     const key='e:'+e.id,on=!!done[key],now=isToday&&toMin(e.start)<=nowM&&nowM<toMin(e.end);
     return `<li class="item${on?' checked':''}${now?' now':''}" style="--kc:var(--k-${esc(e.kind||'home')})">
       <button class="check" type="button" data-check="${esc(key)}" aria-pressed="${on}" aria-label="${esc(e.title)} ${on?'완료 취소':'완료'}" ${S.canWrite?'':'disabled'}>${CHECK_SVG}</button>
-      <span class="name">${esc(e.title)}${e.note?`<span class="note">${esc(e.note)}</span>`:''}${now?'<span class="note" style="color:var(--kid);font-weight:700">지금 하는 중</span>':''}</span>
+      <span class="name">${e.date?'<span class="once">1회</span>':''}${esc(e.title)}${e.note?`<span class="note">${esc(e.note)}</span>`:''}${now?'<span class="note" style="color:var(--kid);font-weight:700">지금 하는 중</span>':''}</span>
       <span class="t">${fmtT(e.start)}<br>~ ${fmtT(e.end)}</span></li>`}).join(''):'<li class="empty">일정이 없어요</li>';
   const rtHtml=rt.length?rt.map(r=>{
     const key='r:'+r.id,on=!!done[key];
@@ -739,7 +741,7 @@ function layout(evs){
 }
 function renderWeek(k){
   const evs=k.events||[];
-  const hasSun=evs.some(e=>(e.days||[]).includes(0));
+  const hasSun=evs.some(e=>(e.days||[]).includes(0))||evs.some(e=>e.date&&new Date(e.date+'T00:00').getDay()===0&&mondayOf(new Date(e.date+'T00:00')).getTime()===mondayOf(S.weekDate).getTime());
   const allCols=hasSun?[1,2,3,4,5,6,0]:[1,2,3,4,5,6];
   let lo=7*60,hi=22*60;
   evs.forEach(e=>{lo=Math.min(lo,Math.floor(toMin(e.start)/60)*60);hi=Math.max(hi,Math.ceil(toMin(e.end)/60)*60)});
@@ -762,7 +764,7 @@ function renderWeek(k){
   <div class="axis" style="height:${H+8}px">${axis}</div>`;
   for(const c of cols){
     const dk=ymd(dateOf(c)),pd=pdays[dk];
-    const lay=layout(evs.filter(e=>(e.days||[]).includes(c)));
+    const lay=layout(evs.filter(e=>e.date?e.date===dk:(e.days||[]).includes(c)));
     html+=`<div class="track${c===todayDow?' today':''}" style="height:${H+8}px;--hour:${60*PX}px">`;
     for(const {e,lane,n} of lay){
       const s=toMin(e.start),en=toMin(e.end),top=(s-lo)*PX,h=Math.max((en-s)*PX,18),w=100/n;
@@ -781,7 +783,7 @@ function renderWeek(k){
         if(segs.length)continue;
       }
       const tiny=h<34,tag=S.admin?'button':'div';
-      html+=`<${tag} ${S.admin?`type="button" data-edite="${esc(e.id)}"`:''} class="blk${tiny?' tiny':''}" style="${pos}" title="${esc(e.title)} ${fmtT(e.start)}~${fmtT(e.end)}${e.note?' · '+esc(e.note):''}"><b>${esc(e.title)}</b><span class="bt">${h12(s)}~${h12(en)}</span></${tag}>`;
+      html+=`<${tag} ${S.admin?`type="button" data-edite="${esc(e.id)}"`:''} class="blk${tiny?' tiny':''}" style="${pos}" title="${esc(e.title)} ${fmtT(e.start)}~${fmtT(e.end)}${e.note?' · '+esc(e.note):''}"><b>${e.date?'<span class="once">1회</span>':''}${esc(e.title)}</b><span class="bt">${h12(s)}~${h12(en)}</span></${tag}>`;
     }
     if(c===todayDow&&nowM>=lo&&nowM<=hi)html+=`<div class="nowline" style="top:${(nowM-lo)*PX}px" aria-hidden="true"></div>`;
     html+='</div>';
@@ -1033,7 +1035,9 @@ function renderModal(){
     h=`<form class="sheet" id="evForm"><h3>${e.id?'일정 수정':'일정 추가'}</h3><p>${esc(kid().name)}의 시간표</p>
       <label class="field">일정 이름<input id="f-title" required maxlength="40" value="${esc(e.title||'')}"></label>
       <label class="field">종류<select id="f-kind">${Object.entries(KINDS).map(([v,l])=>`<option value="${v}" ${e.kind===v?'selected':''}>${l}</option>`).join('')}</select></label>
-      <div class="field">요일${dayPick(e.days||[])}</div>
+      <div class="field">반복<div class="daypick seg" role="radiogroup" aria-label="반복"><label><input type="radio" name="evmode" value="repeat" ${e.date?'':'checked'}><span>매주 반복</span></label><label><input type="radio" name="evmode" value="once" ${e.date?'checked':''}><span>한 번만</span></label></div></div>
+      <div class="field" id="ev-days" ${e.date?'hidden':''}>요일${dayPick(e.days||[])}</div>
+      <label class="field" id="ev-date" ${e.date?'':'hidden'}>날짜<input id="f-date" type="date" value="${esc(e.date||m.defDate||ymd(new Date()))}"></label>
       <div class="row2"><label class="field">시작<input id="f-start" type="time" required value="${esc(e.start||'15:00')}"></label><label class="field">끝<input id="f-end" type="time" required value="${esc(e.end||'16:00')}"></label></div>
       <label class="field">메모 (장소·준비물 등)<input id="f-note" maxlength="60" value="${esc(e.note||'')}"></label>
       ${m.err?`<span class="err">${esc(m.err)}</span>`:''}
@@ -1110,9 +1114,12 @@ document.addEventListener('submit',ev=>{
     if($('#f-pin').value===String(S.pin)){S.admin=true;ss.set('admin','1');closeModal();render();toast('관리자 모드가 켜졌어요')}
     else{m.err='비밀번호가 맞지 않아요';renderModal()}
   }else if(f.id==='evForm'){
-    const e={id:m.data.id||uid(),title:$('#f-title').value.trim(),kind:$('#f-kind').value,days:readDays(f),start:$('#f-start').value,end:$('#f-end').value,note:$('#f-note').value.trim()};
+    const once=(f.querySelector('input[name=evmode]:checked')||{}).value==='once';
+    const e={id:m.data.id||uid(),title:$('#f-title').value.trim(),kind:$('#f-kind').value,days:once?[]:readDays(f),start:$('#f-start').value,end:$('#f-end').value,note:$('#f-note').value.trim()};
+    if(once)e.date=$('#f-date').value;
     if(!e.note)delete e.note;
-    if(!e.days.length){m.err='요일을 하나 이상 골라 주세요';m.data={...m.data,...e};renderModal();return}
+    if(once&&!/^\d{4}-\d{2}-\d{2}$/.test(e.date||'')){m.err='날짜를 골라 주세요';m.data={...m.data,...e};renderModal();return}
+    if(!once&&!e.days.length){m.err='요일을 하나 이상 골라 주세요';m.data={...m.data,...e};renderModal();return}
     if(toMin(e.end)<=toMin(e.start)){m.err='끝나는 시간이 시작보다 늦어야 해요';m.data={...m.data,...e};renderModal();return}
     const evs=clone(kid().events||[]);const i=evs.findIndex(x=>x.id===e.id);if(i>=0)evs[i]=e;else evs.push(e);
     saveKid(S.kidId,{events:evs});closeModal();toast('저장했어요');
@@ -1188,7 +1195,9 @@ document.addEventListener('click',ev=>{
       const path=S.planKey;S.planArmed=false;S.plan={};
       if(S.db&&path)write(path,()=>S.db.doc(path).delete());
       render();toast('지웠어요');break}
-    case 'adde':openModal({type:'event',data:{kind:'lesson',days:[]}});break;
+    case 'adde':{const mon=mondayOf(S.weekDate),thisWk=sameDay(mon,mondayOf(new Date()));
+      const dd=S.mobile&&S.wday!=null?new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((S.wday+6)%7)):(thisWk?new Date():mon);
+      openModal({type:'event',defDate:ymd(dd),data:{kind:'lesson',days:[]}});break}
     case 'addr':openModal({type:'routine',data:{}});break;
     case 'settings':openModal({type:'settings'});break;
     case 'del':case 'delr':{
@@ -1198,7 +1207,9 @@ document.addEventListener('click',ev=>{
   }
 });
 document.addEventListener('change',e=>{
-  const t=e.target;if(!t.files||!t.files[0])return;const f=t.files[0];
+  const t=e.target;
+  if(t.name==='evmode'){const once=t.value==='once';$('#ev-days').hidden=once;$('#ev-date').hidden=!once;return}
+  if(!t.files||!t.files[0])return;const f=t.files[0];
   if(t.id==='f-mealimg'){t.value='';readMenu(f)}
   else if(t.id==='f-planfile'){t.value='';readPlan(f)}
 });
