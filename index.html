@@ -698,7 +698,20 @@ function weatherPanel(d){
   const part=(lab,p)=>p?`<div class="wxp">${wxIcon(p.sky)}<div class="wxm"><span class="wxl">${lab} · ${esc(p.sky)}</span><span class="wxt">${p.tmin===p.tmax?esc(p.tmin):esc(p.tmin)+'~'+esc(p.tmax)}°</span><span class="wxr${p.pop>=50?' hi':''}">${p.kind==='눈'?'눈':'비'} ${esc(p.pop)}%</span></div></div>`:`<div class="wxp"><div class="wxm"><span class="wxl">${lab}</span><span class="pc">예보 없음</span></div></div>`;
   const ps=[w.am,w.pm].filter(Boolean);
   const lo=Math.min(...ps.map(p=>+p.tmin)),pop=Math.max(...ps.map(p=>+p.pop||0)),snow=ps.some(p=>p.kind==='눈'&&p.pop>=30);
-  const cloth=lo<=-5?['아주 추워요','패딩·장갑·목도리','cold']:lo<=4?['추워요','두꺼운 외투 입어요','cold']:lo<=11?['쌀쌀해요','겉옷 챙겨요','cool']:lo<=19?['선선해요','얇은 겉옷이면 돼요','mild']:lo<=26?['따뜻해요','가볍게 입어요','mild']:['더워요','물 챙겨요','hot'];
+  // 옷차림: 어제 오전 기온과 비교해요 (어제 기록이 없으면 오늘 기온으로 판단)
+  const amAvg=p=>p?(+p.tmin+ +p.tmax)/2:null;
+  const yd=new Date(d.getFullYear(),d.getMonth(),d.getDate()-1),yw=W.days[ymd(yd)];
+  const tA=amAvg(w.am),yA=amAvg(yw&&yw.am);
+  let cloth;
+  if(tA!=null&&yA!=null){const df=Math.round(tA-yA),n=Math.abs(df);
+    cloth=df<=-5?['어제보다 많이 추워요',`어제 아침보다 ${n}도 낮아요. 두껍게 입어요`,'cold']
+      :df<=-2?['어제보다 추워요',`어제 아침보다 ${n}도 낮아요. 한 겹 더 입어요`,'cold']
+      :df<2?['어제랑 비슷해요','어제처럼 입으면 돼요','mild']
+      :df<5?['어제보다 따뜻해요',`어제 아침보다 ${n}도 높아요. 조금 가볍게 입어요`,'mild']
+      :['어제보다 많이 따뜻해요',`어제 아침보다 ${n}도 높아요. 얇게 입어요`,'hot'];
+  }else{
+    cloth=lo<=-5?['아주 추워요','패딩·장갑·목도리','cold']:lo<=4?['추워요','두꺼운 외투 입어요','cold']:lo<=11?['쌀쌀해요','겉옷 챙겨요','cool']:lo<=19?['선선해요','얇은 겉옷이면 돼요','mild']:lo<=26?['따뜻해요','가볍게 입어요','mild']:['더워요','물 챙겨요','hot'];
+  }
   const umb=pop>=60?[snow?'눈이 와요':'비가 와요','우산 꼭 챙겨요','wet']:pop>=30?[snow?'눈이 올 수도':'비가 올 수도','작은 우산 챙기면 좋아요','maybe']:['비 안 와요','우산 필요 없어요','dry'];
   const adv=(t,a)=>`<div class="adv ${a[2]}"><span class="advl">${t}</span><b>${a[0]}</b><span>${a[1]}</span></div>`;
   return `<div class="panel wx"><div class="wxh"><b>${esc(W.place||'')} 날씨</b><span class="pc">${esc(String(W.updatedAt||'').slice(5).replace('-','/').replace(/^0/,''))} 업데이트</span></div><div class="wxg wxadv">${adv('옷차림',cloth)}${adv('우산',umb)}</div><div class="wxg">${part('오전',w.am)}${part('오후',w.pm)}</div>${snow?'<p class="wxtip">눈길은 미끄러워요. 천천히 걸어요!</p>':''}</div>`;
@@ -1343,7 +1356,7 @@ window.onCheck=(kidId,date,key,done)=>{
 };
 async function loadWeather(){
   try{
-    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.50&longitude=126.77&hourly=temperature_2m,precipitation_probability,snowfall,weather_code&timezone=Asia%2FSeoul&forecast_days=7');
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=37.50&longitude=126.77&hourly=temperature_2m,precipitation_probability,snowfall,weather_code&timezone=Asia%2FSeoul&forecast_days=7&past_days=1');
     const d=await r.json(),h=d.hourly;
     const SNOW=[71,73,75,77,85,86],STORM=[95,96,99],isRain=c=>(c>=51&&c<=67)||[80,81,82].includes(c);
     const sky=cs=>cs.some(c=>STORM.includes(c))?'뇌우':cs.some(c=>SNOW.includes(c))?'눈':cs.some(isRain)?'비':cs.some(c=>c===45||c===48)?'안개':cs.filter(c=>c===3).length>=cs.length/2?'흐림':cs.some(c=>c===2||c===3)?'구름 조금':'맑음';
@@ -1372,7 +1385,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261202215929';
+const APP_BUILD='b-20261202220140';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
