@@ -379,6 +379,11 @@ button.cell:hover{border-color:var(--line)}
 .wxm{display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline}
 .wxl{grid-column:1/-1}
 .adv span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+/* 아이 색에 맞춘 연한 배경 */
+@supports (background: color-mix(in srgb, red 10%, white)) {
+  :root{--kid-soft:color-mix(in srgb, var(--kid) 13%, var(--surface)) !important}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -409,7 +414,10 @@ button.cell:hover{border-color:var(--line)}
 <script>
 const DAYS=['일','월','화','수','목','금','토'];
 const KINDS={school:'학교',after:'방과후·늘봄',lesson:'예체능',academy:'학원',sport:'운동',swim:'수영',home:'집에서',meal:'식사'};
-const KIDCOLORS={coral:'#D9603F',teal:'#17857D',violet:'#7354C0',blue:'#2F6FC0',amber:'#B7791F'};
+const KIDCOLORS={black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF',coral:'#D9603F',teal:'#17857D',violet:'#7354C0',blue:'#2F6FC0',amber:'#B7791F'};
+// 아이별 색 (연우 검정, 서우 보라, 은우 하늘)
+const KID_COLOR_BY_ID={yeonwoo:'black',seowoo:'purple',eunwoo:'sky'};
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
 const S={msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
@@ -422,7 +430,7 @@ const toMin=t=>{const p=String(t||'0:0').split(':').map(Number);return (p[0]||0)
 const h12=m=>{const h=Math.floor(m/60),mi=m%60;return `${h%12||12}:${pad(mi)}`};
 const fmtT=t=>{const m=toMin(t);return `${Math.floor(m/60)<12?'오전':'오후'} ${h12(m)}`};
 const sameDay=(a,b)=>ymd(a)===ymd(b);
-const kidColor=k=>KIDCOLORS[k?.color]||k?.color||'#D9603F';
+const kidColor=k=>{const name=KID_COLOR_BY_ID[k?.id]||k?.color;const c=KIDCOLORS[name]||k?.color||'#D9603F';return c==='#2A2A2A'&&isDark()?'#9AA4AA':c};
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
 const clone=o=>JSON.parse(JSON.stringify(o??null));
