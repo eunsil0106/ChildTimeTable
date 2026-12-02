@@ -21,7 +21,7 @@
 :root{
   --bg:#F4F6F3; --surface:#FFFFFF; --sunk:#EBEFEA; --ink:#1E292C; --muted:#5F6C70; --line:#D8DFDA;
   --kid:#D9603F; --kid-soft:#FBE7E0; --ok:#2E8B57; --warn:#B4532A;
-  --k-school:#ECEFF1; --k-after:#D9E5F7; --k-lesson:#D9EED3; --k-academy:#FBE0CF; --k-sport:#D3EEEA; --k-swim:#FAEDB8; --k-home:#E7E3F1; --k-meal:#F0EBE3;
+  --k-school:#ECEFF1; --k-after:#D9E5F7; --k-lesson:#D9EED3; --k-academy:#FBE0CF; --k-sport:#D3EEEA; --k-swim:#FAEDB8; --k-home:#E7E3F1; --k-meal:#F0EBE3; --k-pink:#FBDDE8; --k-mint:#D6F2E4; --k-lemon:#F7F3C4; --k-lilac:#ECE3FA;
   --k-ink:#22302F; --rain:#2F6FC0; --wxc:#B5C0C5; --sun:#EDA92A;
   --f-display:"Jua","Noto Sans KR",system-ui,sans-serif;
   --f-body:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
@@ -30,12 +30,12 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#141A1B; --surface:#1C2426; --sunk:#232D2F; --ink:#E6ECEA; --muted:#9AA8AB; --line:#33403F;
   --kid-soft:#3A2A25; --ok:#5CC48A; --warn:#E8956F;
-  --k-school:#2A3235; --k-after:#24344D; --k-lesson:#25402A; --k-academy:#4A3123; --k-sport:#1F3F3B; --k-swim:#4A4120; --k-home:#33304A; --k-meal:#3A352D;
+  --k-school:#2A3235; --k-after:#24344D; --k-lesson:#25402A; --k-academy:#4A3123; --k-sport:#1F3F3B; --k-swim:#4A4120; --k-home:#33304A; --k-meal:#3A352D; --k-pink:#4A2A38; --k-mint:#1F4033; --k-lemon:#45421E; --k-lilac:#3A3150;
   --k-ink:#E6ECEA; --rain:#82B4F2; --wxc:#7D8A90; color-scheme:dark }}
 :root[data-theme="dark"]{
   --bg:#141A1B; --surface:#1C2426; --sunk:#232D2F; --ink:#E6ECEA; --muted:#9AA8AB; --line:#33403F;
   --kid-soft:#3A2A25; --ok:#5CC48A; --warn:#E8956F;
-  --k-school:#2A3235; --k-after:#24344D; --k-lesson:#25402A; --k-academy:#4A3123; --k-sport:#1F3F3B; --k-swim:#4A4120; --k-home:#33304A; --k-meal:#3A352D;
+  --k-school:#2A3235; --k-after:#24344D; --k-lesson:#25402A; --k-academy:#4A3123; --k-sport:#1F3F3B; --k-swim:#4A4120; --k-home:#33304A; --k-meal:#3A352D; --k-pink:#4A2A38; --k-mint:#1F4033; --k-lemon:#45421E; --k-lilac:#3A3150;
   --k-ink:#E6ECEA; --rain:#82B4F2; --wxc:#7D8A90; color-scheme:dark }
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
 *{box-sizing:border-box}
@@ -230,6 +230,11 @@ button.cell:hover{border-color:var(--line)}
 .daypick input{position:absolute;opacity:0;inset:0;cursor:pointer}
 .daypick span{display:inline-grid;place-items:center;width:40px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;color:var(--ink)}
 .daypick.seg span{width:auto;padding:0 14px}
+.kindrows{display:flex;flex-direction:column;gap:8px}
+.kindrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+.swatch{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.kin{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font-size:16px;color:var(--ink);min-width:0}
+.kfix{font-size:12px;color:var(--muted);padding:0 6px}
 .once{display:inline-block;font-size:10px;font-weight:700;background:var(--kid);color:#fff;border-radius:6px;padding:0 5px;margin-right:4px;vertical-align:1px}
 .daypick input:checked + span{background:var(--kid);border-color:var(--kid);color:#fff}
 .daypick input:focus-visible + span{outline:3px solid var(--kid);outline-offset:2px}
@@ -419,6 +424,11 @@ body{background-image:var(--kid-pattern,none);background-size:140px 140px;backgr
 <script>
 const DAYS=['일','월','화','수','목','금','토'];
 const KINDS={school:'학교',after:'방과후·늘봄',lesson:'예체능',academy:'학원',sport:'운동',swim:'수영',home:'집에서',meal:'식사'};
+// 일정 종류: 관리자가 이름·색을 바꾸거나 새로 추가할 수 있어요 (구글 시트 settings/kinds 에 저장)
+const PALETTE=['school','after','lesson','academy','sport','swim','home','meal','pink','mint','lemon','lilac'];
+const FIXED_KINDS=['school','meal'];
+function kindList(){return Array.isArray(S.kindList)&&S.kindList.length?S.kindList:Object.entries(KINDS).map(([id,label])=>({id,label,color:id}))}
+function kc(id){const k=kindList().find(x=>x.id===id);const c=k&&PALETTE.includes(k.color)?k.color:(PALETTE.includes(id)?id:'home');return `var(--k-${c})`}
 const KIDCOLORS={black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF',coral:'#D9603F',teal:'#17857D',violet:'#7354C0',blue:'#2F6FC0',amber:'#B7791F'};
 // 아이별 색 (연우 검정, 서우 보라, 은우 하늘)
 const KID_COLOR_BY_ID={yeonwoo:'black',seowoo:'purple',eunwoo:'sky'};
@@ -691,7 +701,7 @@ function renderToday(k){
   const msg=!total?'이 날은 정해진 일정이 없어요':n===total?'오늘 할 일을 모두 끝냈어요!':`${total-n}개 남았어요`;
   const evHtml=ev.length?ev.map(e=>{
     const key='e:'+e.id,on=!!done[key],now=isToday&&toMin(e.start)<=nowM&&nowM<toMin(e.end);
-    return `<li class="item${on?' checked':''}${now?' now':''}" style="--kc:var(--k-${esc(e.kind||'home')})">
+    return `<li class="item${on?' checked':''}${now?' now':''}" style="--kc:${kc(e.kind||'home')}">
       <button class="check" type="button" data-check="${esc(key)}" aria-pressed="${on}" aria-label="${esc(e.title)} ${on?'완료 취소':'완료'}" ${S.canWrite?'':'disabled'}>${CHECK_SVG}</button>
       <span class="name">${e.date?'<span class="once">1회</span>':''}${esc(e.title)}${e.note?`<span class="note">${esc(e.note)}</span>`:''}${now?'<span class="note" style="color:var(--kid);font-weight:700">지금 하는 중</span>':''}</span>
       <span class="t">${fmtT(e.start)}<br>~ ${fmtT(e.end)}</span></li>`}).join(''):'<li class="empty">일정이 없어요</li>';
@@ -756,8 +766,8 @@ function renderWeek(k){
   let html=`<section style="display:flex;flex-direction:column;gap:12px;margin-top:4px">
   <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${sat.getMonth()+1}/${sat.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}${upBtn('f-planfile','+ 학습안내 올리기','plan',S.planMsg)}</div>
   ${S.plan.title?`<p style="margin:0;color:var(--muted);font-size:13px">${esc(S.plan.title)} · 학교 칸을 누르면 수업 내용을 자세히 볼 수 있어요.</p>`:'<p style="margin:0;color:var(--muted);font-size:13px">이 주의 주간학습안내가 아직 없어요.</p>'}
-  <div class="weektools"><div class="legend">${Object.keys(KINDS).filter(x=>used.includes(x)).map(x=>`<span class="badge" style="--kc:var(--k-${x})">${KINDS[x]}</span>`).join('')}</div>
-  ${S.admin?'<button class="primary" type="button" data-act="adde">+ 일정 추가</button>':''}</div>
+  <div class="weektools"><div class="legend">${kindList().filter(x=>used.includes(x.id)).map(x=>`<span class="badge" style="--kc:${kc(x.id)}">${esc(x.label)}</span>`).join('')}</div>
+  ${S.admin?'<span class="uprow"><button class="ghost" type="button" data-act="kinds">종류 관리</button><button class="primary" type="button" data-act="adde">+ 일정 추가</button></span>':''}</div>
   ${S.mobile?`<div class="daychips" role="tablist" aria-label="요일" style="--n:${allCols.length}">${allCols.map(c=>{const d=dateOf(c);return `<button type="button" class="daychip${c===todayDow?' istoday':''}" data-wday="${c}" aria-selected="${c===S.wday}"><b>${DAYS[c]}</b><small>${d.getMonth()+1}/${d.getDate()}</small></button>`}).join('')}</div>`:''}
   <div class="weekwrap"><div class="week" style="--cols:${cols.length}">
   <div class="wh" style="left:0"></div>${cols.map(c=>{const d=dateOf(c);const sp=(pdays[ymd(d)]||{}).supplies;return `<div class="wh${c===todayDow?' today':''}">${DAYS[c]} <small class="whd">${d.getMonth()+1}/${d.getDate()}</small>${sp?`<small class="whs" title="${esc(sp)}">준비물: ${esc(sp)}</small>`:''}</div>`}).join('')}
@@ -768,7 +778,7 @@ function renderWeek(k){
     html+=`<div class="track${c===todayDow?' today':''}" style="height:${H+8}px;--hour:${60*PX}px">`;
     for(const {e,lane,n} of lay){
       const s=toMin(e.start),en=toMin(e.end),top=(s-lo)*PX,h=Math.max((en-s)*PX,18),w=100/n;
-      const pos=`top:${top}px;height:${h-2}px;left:calc(${w*lane}% + 3px);width:calc(${w}% - 6px);--kc:var(--k-${esc(e.kind||'home')})`;
+      const pos=`top:${top}px;height:${h-2}px;left:calc(${w*lane}% + 3px);width:calc(${w}% - 6px);--kc:${kc(e.kind||'home')}`;
       if(e.kind==='school'){
         const segs=segsFor(k,e),per=pd?.periods||[],al=k.allergies||[];
         for(const g of segs){
@@ -1034,7 +1044,7 @@ function renderModal(){
     const e=m.data;
     h=`<form class="sheet" id="evForm"><h3>${e.id?'일정 수정':'일정 추가'}</h3><p>${esc(kid().name)}의 시간표</p>
       <label class="field">일정 이름<input id="f-title" required maxlength="40" value="${esc(e.title||'')}"></label>
-      <label class="field">종류<select id="f-kind">${Object.entries(KINDS).map(([v,l])=>`<option value="${v}" ${e.kind===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="field">종류<select id="f-kind">${kindList().map(x=>`<option value="${esc(x.id)}" ${e.kind===x.id?'selected':''}>${esc(x.label)}</option>`).join('')}</select></label>
       <div class="field">반복<div class="daypick seg" role="radiogroup" aria-label="반복"><label><input type="radio" name="evmode" value="repeat" ${e.date?'':'checked'}><span>매주 반복</span></label><label><input type="radio" name="evmode" value="once" ${e.date?'checked':''}><span>한 번만</span></label></div></div>
       <div class="field" id="ev-days" ${e.date?'hidden':''}>요일${dayPick(e.days||[])}</div>
       <label class="field" id="ev-date" ${e.date?'':'hidden'}>날짜<input id="f-date" type="date" value="${esc(e.date||m.defDate||ymd(new Date()))}"></label>
@@ -1042,6 +1052,13 @@ function renderModal(){
       <label class="field">메모 (장소·준비물 등)<input id="f-note" maxlength="60" value="${esc(e.note||'')}"></label>
       ${m.err?`<span class="err">${esc(m.err)}</span>`:''}
       <div class="actions">${e.id?`<button class="danger grow${S.armed?' armed':''}" type="button" data-act="del">${S.armed?'한 번 더 누르면 삭제':'삭제'}</button>`:''}<button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
+  }else if(m.type==='kinds'){
+    const list=m.list;
+    h=`<form class="sheet" id="kindsForm"><h3>일정 종류 관리</h3><p>색 동그라미를 누르면 색이 바뀌어요. '학교'와 '식사'는 시간표 계산에 쓰여서 지울 수 없어요.</p>
+      <div class="kindrows">${list.map((k,i)=>`<div class="kindrow"><button type="button" class="swatch" data-kcolor="${i}" style="background:var(--k-${esc(k.color)})" aria-label="${esc(k.label)} 색 바꾸기"></button><input class="kin" data-ki="${i}" value="${esc(k.label)}" maxlength="12" aria-label="종류 이름">${FIXED_KINDS.includes(k.id)?'<span class="kfix">고정</span>':`<button type="button" class="xbtn" data-kdel="${i}" aria-label="${esc(k.label)} 지우기">×</button>`}</div>`).join('')}</div>
+      <button type="button" class="addrow" data-act="kadd">+ 종류 추가</button>
+      ${m.err?`<span class="err">${esc(m.err)}</span>`:''}
+      <div class="actions"><button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
   }else if(m.type==='routine'){
     const r=m.data;
     h=`<form class="sheet" id="rtForm"><h3>${r.id?'할 일 수정':'할 일 추가'}</h3><p>${esc(kid().name)}의 매일 할 일</p>
@@ -1104,6 +1121,7 @@ function renderModal(){
   box.innerHTML=h;box.hidden=false;
   const f=box.querySelector('input');if(f&&!m.keepFocus)setTimeout(()=>f.focus(),0);
 }
+function syncKinds(){const m=S.modal;if(!m||m.type!=='kinds')return;document.querySelectorAll('#kindsForm .kin').forEach(inp=>{const i=+inp.dataset.ki;if(m.list[i])m.list[i].label=inp.value})}
 function readDays(form){return [...form.querySelectorAll('input[name=day]:checked')].map(i=>+i.value)}
 
 document.addEventListener('submit',ev=>{
@@ -1123,6 +1141,13 @@ document.addEventListener('submit',ev=>{
     if(toMin(e.end)<=toMin(e.start)){m.err='끝나는 시간이 시작보다 늦어야 해요';m.data={...m.data,...e};renderModal();return}
     const evs=clone(kid().events||[]);const i=evs.findIndex(x=>x.id===e.id);if(i>=0)evs[i]=e;else evs.push(e);
     saveKid(S.kidId,{events:evs});closeModal();toast('저장했어요');
+  }else if(f.id==='kindsForm'){
+    syncKinds();
+    const list=m.list.map(k=>({...k,label:String(k.label||'').trim()}));
+    if(list.some(k=>!k.label)){m.err='종류 이름을 비워 둘 수 없어요';m.keepFocus=true;renderModal();return}
+    S.kindList=list;closeModal();render();
+    if(S.db){const b={list:clone(list)};write('settings/kinds',()=>S.db.doc('settings/kinds').set(b))}
+    toast('저장했어요');
   }else if(f.id==='rtForm'){
     const r={id:m.data.id||uid(),text:$('#f-text').value.trim(),days:readDays(f)};
     if(!r.days.length){m.err='요일을 하나 이상 골라 주세요';m.data={...m.data,...r};renderModal();return}
@@ -1180,6 +1205,11 @@ document.addEventListener('click',ev=>{
   if(d.day!==undefined){const n=+d.day;S.date=n===0?new Date():new Date(S.date.getFullYear(),S.date.getMonth(),S.date.getDate()+n);ensureChecks();render();return}
   if(d.mon){S.month=new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mon),1);ensureChecks();render();return}
   if(d.goto){const [y,m,dd]=d.goto.split('-').map(Number);S.date=new Date(y,m-1,dd);S.tab='today';ensureChecks();render();return}
+  if(d.kcolor!==undefined&&S.modal?.type==='kinds'){syncKinds();const k=S.modal.list[+d.kcolor];k.color=PALETTE[(PALETTE.indexOf(k.color)+1)%PALETTE.length];S.modal.keepFocus=true;S.modal.err='';renderModal();return}
+  if(d.kdel!==undefined&&S.modal?.type==='kinds'){syncKinds();const k=S.modal.list[+d.kdel];
+    const used=Object.values(S.kids).reduce((n,kd)=>n+(kd.events||[]).filter(e=>e.kind===k.id).length,0);
+    if(used){S.modal.err=`'${k.label}' 종류를 쓰는 일정이 ${used}개 있어요. 그 일정들의 종류를 먼저 바꿔 주세요.`}else{S.modal.list.splice(+d.kdel,1);S.modal.err=''}
+    S.modal.keepFocus=true;renderModal();return}
   if(d.readmsg){toggleRead(d.readmsg,d.mid);return}
   if(d.msg){openModal({type:'msg',who:d.msg,id:d.mid||null});return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
@@ -1189,6 +1219,9 @@ document.addEventListener('click',ev=>{
   switch(d.act){
     case 'close':closeModal();break;
     case 'stopread':S.ctl?.abort();break;
+    case 'kinds':openModal({type:'kinds',list:clone(kindList())});break;
+    case 'kadd':{syncKinds();const used=S.modal.list.map(k=>k.color);S.modal.list.push({id:'k'+uid(),label:'새 종류',color:PALETTE.find(c=>!used.includes(c))||'home'});S.modal.keepFocus=true;S.modal.err='';renderModal();
+      const ins=document.querySelectorAll('#kindsForm .kin');const last=ins[ins.length-1];if(last){last.focus();last.select()}break}
     case 'delmsg':{const {who,id}=S.modal;closeModal();saveMsg(who,id,'');toast('지웠어요');break}
     case 'delplan':{
       if(!S.planArmed){S.planArmed=true;render();break}
@@ -1237,6 +1270,7 @@ async function start(){
     ensureChecks();render();
   },e=>{clearTimeout(slow);S.status='nodb';render()});
   db.doc('weather/bucheon').onSnapshot(s=>{S.weather=s.exists?clone(s.data()):{};render()},()=>{});
+  db.doc('settings/kinds').onSnapshot(s=>{const d=s.exists?s.data():null;S.kindList=d&&Array.isArray(d.list)?clone(d.list):null;render()},()=>{});
   db.doc('settings/admin').onSnapshot(s=>{if(s.exists&&s.data().pin)S.pin=String(s.data().pin)},()=>{});
   setInterval(()=>{if(!S.modal&&S.tab!=='month'&&S.status==='ready')render()},60000);
 }
