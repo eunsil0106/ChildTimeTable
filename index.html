@@ -384,6 +384,9 @@ button.cell:hover{border-color:var(--line)}
 @supports (background: color-mix(in srgb, red 10%, white)) {
   :root{--kid-soft:color-mix(in srgb, var(--kid) 13%, var(--surface)) !important}
 }
+
+/* 아이별 배경 무늬 */
+body{background-image:var(--kid-pattern,none);background-size:140px 140px;background-repeat:repeat}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -430,6 +433,18 @@ const toMin=t=>{const p=String(t||'0:0').split(':').map(Number);return (p[0]||0)
 const h12=m=>{const h=Math.floor(m/60),mi=m%60;return `${h%12||12}:${pad(mi)}`};
 const fmtT=t=>{const m=toMin(t);return `${Math.floor(m/60)<12?'오전':'오후'} ${h12(m)}`};
 const sameDay=(a,b)=>ymd(a)===ymd(b);
+
+// 아이별 배경 무늬 (직접 그린 단순한 모양: 리본·하트 / 발자국·공 / 구름·별)
+const KID_PATTERN={yeonwoo:'bow',seowoo:'paw',eunwoo:'cloud'};
+function patternFor(k){
+  const kind=KID_PATTERN[k?.id];if(!kind)return 'none';
+  const c=kidColor(k);let g='';
+  if(kind==='bow')g=`<g transform="translate(34 36)"><path d="M0 0L-15-10V10Z M0 0L15-10V10Z"/><circle r="4.5"/></g><path transform="translate(104 98)" d="M0 8L-9-1A5.2 5.2 0 0 1 0-7A5.2 5.2 0 0 1 9-1Z"/><path transform="translate(96 30) scale(.6)" d="M0 8L-9-1A5.2 5.2 0 0 1 0-7A5.2 5.2 0 0 1 9-1Z"/>`;
+  else if(kind==='paw')g=`<g transform="translate(34 38) rotate(-15)"><ellipse cy="6" rx="9" ry="7"/><circle cx="-10" cy="-5" r="3.6"/><circle cx="-3.5" cy="-9.5" r="3.6"/><circle cx="3.5" cy="-9.5" r="3.6"/><circle cx="10" cy="-5" r="3.6"/></g><g transform="translate(104 102) rotate(20) scale(.8)"><ellipse cy="6" rx="9" ry="7"/><circle cx="-10" cy="-5" r="3.6"/><circle cx="-3.5" cy="-9.5" r="3.6"/><circle cx="3.5" cy="-9.5" r="3.6"/><circle cx="10" cy="-5" r="3.6"/></g><circle cx="104" cy="34" r="7"/>`;
+  else g=`<path transform="translate(18 26)" d="M4 20H32A8 8 0 0 0 32 4A11 11 0 0 0 11 2A7.5 7.5 0 0 0 4 20Z"/><path transform="translate(102 98)" d="M0-9L2.6-2.8L9.2-2.8L3.9 1.1L5.9 7.5L0 3.6L-5.9 7.5L-3.9 1.1L-9.2-2.8L-2.6-2.8Z"/><path transform="translate(108 36) scale(.55)" d="M0-9L2.6-2.8L9.2-2.8L3.9 1.1L5.9 7.5L0 3.6L-5.9 7.5L-3.9 1.1L-9.2-2.8L-2.6-2.8Z"/>`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140"><g fill="${c}" fill-opacity=".2">${g}</g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
 const kidColor=k=>{const name=KID_COLOR_BY_ID[k?.id]||k?.color;const c=KIDCOLORS[name]||k?.color||'#D9603F';return c==='#2A2A2A'&&isDark()?'#9AA4AA':c};
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
@@ -610,6 +625,7 @@ function renderHeader(){
   const ab=$('#adminBtn');ab.textContent=S.admin?'관리자 끄기':'관리자';ab.classList.toggle('on',S.admin);
   const k=kid();
   document.documentElement.style.setProperty('--kid',k?kidColor(k):'#D9603F');
+  document.body.style.setProperty('--kid-pattern',k?patternFor(k):'none');
   const now=new Date();$('#clock').textContent=`${now.getMonth()+1}월 ${now.getDate()}일 ${DAYS[now.getDay()]}요일`;
 }
 function render(){
