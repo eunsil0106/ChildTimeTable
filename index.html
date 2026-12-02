@@ -583,7 +583,6 @@ function renderToday(k){
       <button class="navbtn" type="button" data-day="1" aria-label="다음 날">›</button>
       ${isToday?'':'<button class="chip" type="button" data-day="0">오늘로</button>'}
     </div>
-    <div class="panel progress"><span class="count">${n} / ${total}</span><div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div><span class="msg${total&&n===total?' done':''}">${msg}</span></div>
     <div class="cols">
       <div class="side"><div class="panel"><h3>시간표 일정 <span class="sub">다녀오면 동그라미를 눌러요</span></h3><ol class="list">${evHtml}</ol></div>${schoolPanel(d)}${mealPanel(k,d)}</div>
       <div class="side">
