@@ -342,6 +342,14 @@ button.cell:hover{border-color:var(--line)}
 .wxl,.wxr{font-size:11.5px}
 .wxtip{margin-top:6px;font-size:12.5px}
 @media (max-width:640px){.wxi{width:26px;height:26px}.wxt{font-size:16px}.wxp{padding:5px 8px;gap:6px}}
+
+/* 체크 동그라미 작게 (누르는 범위는 넉넉하게 유지) */
+.check{width:18px;height:18px;border-width:2px;position:relative}
+.check svg{width:11px;height:11px}
+.check::after{content:"";position:absolute;inset:-10px}
+.check.mchk{width:16px;height:16px;border-width:2px;margin-top:9px}
+.check.mchk svg{width:10px;height:10px}
+@media (max-width:640px){.check{width:20px;height:20px}.check svg{width:12px;height:12px}.check.mchk{width:16px;height:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
