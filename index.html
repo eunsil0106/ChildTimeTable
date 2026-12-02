@@ -1316,6 +1316,7 @@ function boot(data){
   setInterval(()=>Remote.load(),60000);setInterval(loadWeather,30*60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)Remote.load()});
 }
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 (async function unlock(){
   const lockEl=document.getElementById('lock'),form=document.getElementById('lockForm'),err=document.getElementById('lockerr');
   let enc;
