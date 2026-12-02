@@ -310,6 +310,17 @@ button.cell:hover{border-color:var(--line)}
 .lockbox .primary{padding:12px;font-size:16px}
 .lockbox .brand{justify-content:center}
 
+
+/* 엄마가 할 말 / 내가 할 말 */
+.panel.msgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 12px}
+.msg{display:flex;flex-direction:column;gap:4px;min-width:0}
+.msgh{display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:6px}
+.msg.mom .msgh b{color:var(--kid)}
+.msgh .editlink{padding:2px 4px}
+.bubble{margin:0;padding:8px 10px;border-radius:12px;background:var(--kid-soft);font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.msg.kid .bubble{background:var(--sunk)}
+.bubble.empty{color:var(--muted);font-size:12.5px;background:var(--bg)}
+.msgt{font-size:11px;color:var(--muted)}
 /* 날씨 칸 작게 */
 .panel.wx{padding:10px 12px}
 .wxh{margin-bottom:6px}
@@ -358,7 +369,7 @@ const DAYS=['일','월','화','수','목','금','토'];
 const KINDS={school:'학교',after:'방과후·늘봄',lesson:'예체능',academy:'학원',sport:'운동',swim:'수영',home:'집에서',meal:'식사'};
 const KIDCOLORS={coral:'#D9603F',teal:'#17857D',violet:'#7354C0',blue:'#2F6FC0',amber:'#B7791F'};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -450,8 +461,29 @@ function planExtras(){
   if(S.admin)h+=`<button class="danger${S.planArmed?' armed':''}" type="button" data-act="delplan" style="align-self:flex-start">${S.planArmed?'한 번 더 누르면 이 주 계획을 지워요':'이 주 학습계획 지우기'}</button>`;
   return h;
 }
+function ensureMsgs(){
+  const path=S.kidId?`msgs/${S.kidId}`:null;
+  if(path===S.msgsKey||!S.db)return;
+  if(S.unsubMsgs){S.unsubMsgs();S.unsubMsgs=null}
+  S.msgsKey=path;S.msgs={};
+  if(!path)return;
+  S.unsubMsgs=S.db.doc(path).onSnapshot(s=>{if(S.msgsKey!==path)return;S.msgs=s.exists?clone(s.data()):{};render()},()=>{});
+}
+function saveMsg(who,text){
+  if(!S.db||!S.kidId)return;
+  const path=`msgs/${S.kidId}`,body={...(S.msgs||{})};
+  if(text)body[who]={text,at:Date.now()};else delete body[who];
+  S.msgs=body;render();
+  const b=clone(body);write(path,()=>S.db.doc(path).set(b));
+}
+function fmtAt(t){if(!t)return '';const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()<12?'오전':'오후'} ${h12(d.getHours()*60+d.getMinutes())}`}
+function msgPanel(){
+  const m=S.msgs||{};
+  const box=(who,title,canEdit,ph)=>{const v=m[who];return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canEdit?`<button class="editlink" type="button" data-msg="${who}">${v&&v.text?'고치기':'쓰기'}</button>`:''}</div>${v&&v.text?`<p class="bubble">${esc(v.text)}</p><span class="msgt">${esc(fmtAt(v.at))}</span>`:`<p class="bubble empty">${ph}</p>`}</div>`};
+  return `<div class="panel msgs">${box('mom','엄마가 할 말',S.admin&&S.canWrite,'아직 엄마 말이 없어요')}${box('kid','내가 할 말',S.canWrite,'엄마에게 하고 싶은 말을 써 보세요')}</div>`;
+}
 function ensureChecks(){
-  ensureMeals();ensurePlan();
+  ensureMeals();ensurePlan();ensureMsgs();
   const path=checksPathFor();
   if(path===S.checksKey)return;
   if(S.unsubChecks){S.unsubChecks();S.unsubChecks=null}
@@ -576,6 +608,7 @@ function renderToday(k){
       <span class="name">${esc(t.text)}</span>
       <button class="xbtn" type="button" data-deltodo="${esc(t.id)}" aria-label="${esc(t.text)} 지우기" ${S.canWrite?'':'disabled'}>×</button></li>`}).join(''):'<li class="empty">아직 쓴 할 일이 없어요. 아래에 직접 써 보세요!</li>';
   return `<section style="display:flex;flex-direction:column;gap:16px;margin-top:4px">
+    ${msgPanel()}
     ${weatherPanel(d)}
     <div class="dayhead">
       <button class="navbtn" type="button" data-day="-1" aria-label="전날">‹</button>
@@ -933,6 +966,11 @@ function renderModal(){
     h=`<div class="sheet" role="dialog" aria-label="학교 하루"><h3>${p[1]}/${p[2]} ${DAYS[dt.getDay()]}요일 학교</h3>${S.plan.title?`<p>${esc(S.plan.title)}</p>`:''}<div class="perlist">${rows||'<p class="empty">시간 정보가 없어요</p>'}</div>
       ${day.supplies?`<p class="supp"><b>준비물</b> ${esc(day.supplies)}</p>`:''}
       <div class="actions">${S.admin&&m.ev?`<button class="ghost grow" type="button" data-edite="${esc(m.ev)}">학교 시간 고치기</button>`:''}<button class="primary" type="button" data-act="close">닫기</button></div></div>`;
+  }else if(m.type==='msg'){
+    const cur=((S.msgs||{})[m.who]||{}).text||'';
+    h=`<form class="sheet" id="msgForm"><h3>${m.who==='mom'?'엄마가 할 말':'내가 할 말'}</h3><p>${esc(kid().name)}${m.who==='mom'?'에게 남길 말이에요.':'이(가) 엄마에게 남길 말이에요.'}</p>
+      <label class="field">내용<textarea id="f-msg" maxlength="200" style="min-height:110px">${esc(cur)}</textarea></label>
+      <div class="actions">${cur?'<button class="danger grow" type="button" data-act="delmsg">지우기</button>':''}<button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
   }else if(m.type==='planpreview'){
     const keys=Object.keys(m.doc.days).sort();
     h=`<form class="sheet" id="ppForm"><h3>${esc(m.kidName)} 주간학습안내를 읽었어요</h3>
@@ -983,6 +1021,8 @@ document.addEventListener('submit',ev=>{
     if(!r.days.length){m.err='요일을 하나 이상 골라 주세요';m.data={...m.data,...r};renderModal();return}
     const rs=clone(kid().routine||[]);const i=rs.findIndex(x=>x.id===r.id);if(i>=0)rs[i]=r;else rs.push(r);
     saveKid(S.kidId,{routine:rs});closeModal();toast('저장했어요');
+  }else if(f.id==='msgForm'){
+    saveMsg(m.who,$('#f-msg').value.trim());closeModal();toast('저장했어요');
   }else if(f.id==='ppForm'){
     const {path,doc}=m;
     if(S.db)write(path,()=>S.db.doc(path).set(clone(doc)));
@@ -1032,6 +1072,7 @@ document.addEventListener('click',ev=>{
   if(d.day!==undefined){const n=+d.day;S.date=n===0?new Date():new Date(S.date.getFullYear(),S.date.getMonth(),S.date.getDate()+n);ensureChecks();render();return}
   if(d.mon){S.month=new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mon),1);ensureChecks();render();return}
   if(d.goto){const [y,m,dd]=d.goto.split('-').map(Number);S.date=new Date(y,m-1,dd);S.tab='today';ensureChecks();render();return}
+  if(d.msg){openModal({type:'msg',who:d.msg});return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
   if(d.dayplan){openModal({type:'dayplan',date:d.dayplan,ev:d.ev});return}
   if(d.edite&&S.admin){const e=(kid().events||[]).find(x=>x.id===d.edite);if(e)openModal({type:'event',data:clone(e)});return}
@@ -1039,6 +1080,7 @@ document.addEventListener('click',ev=>{
   switch(d.act){
     case 'close':closeModal();break;
     case 'stopread':S.ctl?.abort();break;
+    case 'delmsg':{const who=S.modal.who;closeModal();saveMsg(who,'');toast('지웠어요');break}
     case 'delplan':{
       if(!S.planArmed){S.planArmed=true;render();break}
       const path=S.planKey;S.planArmed=false;S.plan={};
