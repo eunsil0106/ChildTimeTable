@@ -321,6 +321,11 @@ button.cell:hover{border-color:var(--line)}
 .msg.kid .bubble{background:var(--sunk)}
 .bubble.empty{color:var(--muted);font-size:12.5px;background:var(--bg)}
 .msgt{font-size:11px;color:var(--muted)}
+.mrow{display:flex;align-items:flex-start;gap:6px;min-width:0}
+.mrow .bubble{flex:1;min-width:0}
+.check.mchk{width:28px;height:28px;border-width:2px;margin-top:4px}
+.check.mchk svg{width:14px;height:14px}
+.readok{color:var(--ok);font-weight:700}
 /* 날씨 칸 작게 */
 .panel.wx{padding:10px 12px}
 .wxh{margin-bottom:6px}
@@ -461,26 +466,38 @@ function planExtras(){
   if(S.admin)h+=`<button class="danger${S.planArmed?' armed':''}" type="button" data-act="delplan" style="align-self:flex-start">${S.planArmed?'한 번 더 누르면 이 주 계획을 지워요':'이 주 학습계획 지우기'}</button>`;
   return h;
 }
+// 엄마 말과 아이 말은 따로 저장해요 (서로의 확인 표시를 덮어쓰지 않게)
+const msgPath=who=>`msgs/${S.kidId}-${who}`;
 function ensureMsgs(){
-  const path=S.kidId?`msgs/${S.kidId}`:null;
-  if(path===S.msgsKey||!S.db)return;
-  if(S.unsubMsgs){S.unsubMsgs();S.unsubMsgs=null}
-  S.msgsKey=path;S.msgs={};
-  if(!path)return;
-  S.unsubMsgs=S.db.doc(path).onSnapshot(s=>{if(S.msgsKey!==path)return;S.msgs=s.exists?clone(s.data()):{};render()},()=>{});
+  const key=S.kidId||null;
+  if(key===S.msgsKey||!S.db)return;
+  if(S.unsubMsgs){S.unsubMsgs.forEach(f=>f());S.unsubMsgs=null}
+  S.msgsKey=key;S.msgs={};
+  if(!key)return;
+  S.unsubMsgs=['mom','kid'].map(who=>{const path=`msgs/${key}-${who}`;return S.db.doc(path).onSnapshot(s=>{if(S.msgsKey!==key)return;const m={...S.msgs};if(s.exists&&s.data()&&s.data().text)m[who]=clone(s.data());else delete m[who];S.msgs=m;render()},()=>{})});
+}
+function putMsg(who,val){
+  const path=msgPath(who),m={...S.msgs};
+  if(val)m[who]=val;else delete m[who];
+  S.msgs=m;render();
+  const b=val?clone(val):null;write(path,()=>b?S.db.doc(path).set(b):S.db.doc(path).delete());
 }
 function saveMsg(who,text){
   if(!S.db||!S.kidId)return;
-  const path=`msgs/${S.kidId}`,body={...(S.msgs||{})};
-  if(text)body[who]={text,at:Date.now()};else delete body[who];
-  S.msgs=body;render();
-  const b=clone(body);write(path,()=>S.db.doc(path).set(b));
+  putMsg(who,text?{text,at:Date.now()}:null);
+}
+function toggleRead(who){
+  if(!S.db||!S.kidId||!S.canWrite)return;
+  const v=(S.msgs||{})[who];if(!v||!v.text)return;
+  putMsg(who,{...v,read:!v.read,readAt:v.read?null:Date.now()});
 }
 function fmtAt(t){if(!t)return '';const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()<12?'오전':'오후'} ${h12(d.getHours()*60+d.getMinutes())}`}
 function msgPanel(){
   const m=S.msgs||{};
-  const box=(who,title,canEdit,ph)=>{const v=m[who];return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canEdit?`<button class="editlink" type="button" data-msg="${who}">${v&&v.text?'고치기':'쓰기'}</button>`:''}</div>${v&&v.text?`<p class="bubble">${esc(v.text)}</p><span class="msgt">${esc(fmtAt(v.at))}</span>`:`<p class="bubble empty">${ph}</p>`}</div>`};
-  return `<div class="panel msgs">${box('mom','엄마가 할 말',S.admin&&S.canWrite,'아직 엄마 말이 없어요')}${box('kid','내가 할 말',S.canWrite,'엄마에게 하고 싶은 말을 써 보세요')}</div>`;
+  const box=(who,title,canEdit,ph,canRead,reader)=>{const v=m[who];
+    const chk=v&&v.text?`<button class="check mchk" type="button" data-readmsg="${who}" aria-pressed="${!!v.read}" aria-label="${title} 확인${v.read?' 취소':''}" ${canRead?'':'disabled'}>${CHECK_SVG}</button>`:'';
+    return `<div class="msg ${who}"><div class="msgh"><b>${title}</b>${canEdit?`<button class="editlink" type="button" data-msg="${who}">${v&&v.text?'고치기':'쓰기'}</button>`:''}</div>${v&&v.text?`<div class="mrow">${chk}<p class="bubble">${esc(v.text)}</p></div><span class="msgt">${esc(fmtAt(v.at))}${v.read?` · <b class="readok" title="${esc(fmtAt(v.readAt))}">${reader} 확인 ✓</b>`:''}</span>`:`<p class="bubble empty">${ph}</p>`}</div>`};
+  return `<div class="panel msgs">${box('mom','엄마가 할 말',S.admin&&S.canWrite,'아직 엄마 말이 없어요',S.canWrite,'내가')}${box('kid','내가 할 말',S.canWrite,'엄마에게 하고 싶은 말을 써 보세요',S.admin&&S.canWrite,'엄마')}</div>`;
 }
 function ensureChecks(){
   ensureMeals();ensurePlan();ensureMsgs();
@@ -1072,6 +1089,7 @@ document.addEventListener('click',ev=>{
   if(d.day!==undefined){const n=+d.day;S.date=n===0?new Date():new Date(S.date.getFullYear(),S.date.getMonth(),S.date.getDate()+n);ensureChecks();render();return}
   if(d.mon){S.month=new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mon),1);ensureChecks();render();return}
   if(d.goto){const [y,m,dd]=d.goto.split('-').map(Number);S.date=new Date(y,m-1,dd);S.tab='today';ensureChecks();render();return}
+  if(d.readmsg){toggleRead(d.readmsg);return}
   if(d.msg){openModal({type:'msg',who:d.msg});return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
   if(d.dayplan){openModal({type:'dayplan',date:d.dayplan,ev:d.ev});return}
