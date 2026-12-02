@@ -385,7 +385,8 @@ button.cell:hover{border-color:var(--line)}
 @media (max-width:640px){.wxi{width:20px;height:20px}.wxt{font-size:13.5px}.wxp{padding:2px 6px;gap:5px}}
 .wxm{display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline}
 .wxl{grid-column:1/-1}
-.adv span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.adv span{white-space:normal;overflow:visible;word-break:keep-all;line-height:1.35;max-width:100%}
+.adv b{white-space:nowrap}
 
 /* 아이 색에 맞춘 연한 배경 */
 @supports (background: color-mix(in srgb, red 10%, white)) {
@@ -1385,7 +1386,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261202220140';
+const APP_BUILD='b-20261202224042';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
