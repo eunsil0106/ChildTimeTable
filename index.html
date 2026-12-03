@@ -569,14 +569,14 @@ function putMsgs(who,items){
   S.msgs={...S.msgs,[who]:items};render();
   const path=`msgs/${S.kidId}-${who}`,b={items:clone(items)};write(path,()=>S.db.doc(path).set(b));
 }
-// 아이 말은 쓴 날에만 보여요 (다음 날에는 사라져요)
+// 엄마 말·아이 말 모두 쓴 날에만 보여요 (다음 날에는 사라져요)
 const msgDay=x=>x.date||ymd(new Date(x.at||0));
-function msgsFor(who){const all=(S.msgs||{})[who]||[];return who==='kid'?all.filter(x=>msgDay(x)===ymd(S.date)):all}
+function msgsFor(who){const all=(S.msgs||{})[who]||[];return all.filter(x=>msgDay(x)===ymd(S.date))}
 function saveMsg(who,id,text){
   let items=[...((S.msgs||{})[who]||[])];
-  if(who==='kid'&&!id&&text)items=items.filter(x=>msgDay(x)===ymd(S.date));
+  if(!id&&text)items=items.filter(x=>msgDay(x)===ymd(S.date));
   if(id){items=text?items.map(x=>x.id===id?{...x,text,at:Date.now()}:x):items.filter(x=>x.id!==id)}
-  else if(text){items.push({id:uid(),text,at:Date.now(),...(who==='kid'?{date:ymd(S.date)}:{})});items=items.slice(-MSG_MAX)}
+  else if(text){items.push({id:uid(),text,at:Date.now(),date:ymd(S.date)});items=items.slice(-MSG_MAX)}
   putMsgs(who,items);
 }
 function toggleRead(who,id){
@@ -1390,7 +1390,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261203001757';
+const APP_BUILD='b-20261203042031';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
