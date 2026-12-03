@@ -1,6 +1,6 @@
 {
-  "name": "시간표",
-  "short_name": "시간표",
+  "name": "우리하루",
+  "short_name": "우리하루",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
