@@ -287,7 +287,7 @@ button.cell:hover{border-color:var(--line)}
   .kidbtn{justify-content:center;padding:5px 8px 5px 5px;font-size:14px;min-width:0}
   .kidbtn .dot{width:26px;height:26px;font-size:14px;flex:none}
   .kidhead{display:none}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-bottom:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-bottom:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);box-shadow:0 -4px 16px rgba(0,0,0,.06)}
   .tab{padding:14px 4px 12px;margin:0;border-bottom:0;border-top:3px solid transparent;font-size:15px}
   .tab[aria-selected="true"]{border-top-color:var(--kid);color:var(--kid)}
   .tab .tl{display:none}
@@ -395,6 +395,17 @@ button.cell:hover{border-color:var(--line)}
 
 /* 아이별 배경 무늬 */
 body{background-image:var(--kid-pattern,none),var(--kid-glow,none);background-size:140px 140px,100% 320px;background-repeat:repeat,no-repeat}
+/* 학습안내 원본 */
+.origtools{display:flex;justify-content:flex-end}
+.origimg{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;max-height:78vh}
+.origimg img{display:block;width:100%;max-width:none}
+.origimg.zoom img{width:220%}
+.origwrap{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.origscroll{overflow:auto}
+.origt{border-collapse:collapse;width:100%;min-width:620px;font-size:11.5px}
+.origwrap.zoom .origt{font-size:14px;min-width:960px}
+.origt td{border:1px solid var(--line);padding:4px 5px;vertical-align:middle;text-align:center;line-height:1.35;word-break:keep-all}
+.origtitle{text-align:center;font-family:var(--f-display);font-weight:400;font-size:20px;margin:2px 0 8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -435,7 +446,7 @@ const KIDCOLORS={scarlet:'#F2542D',black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF
 const KID_COLOR_BY_ID={yeonwoo:'scarlet',seowoo:'purple',eunwoo:'sky'};
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -673,13 +684,14 @@ function renderInner(){
     return;
   }
   const k=kid();
-  const tabs=[['today','오늘 할 일','오늘'],['week','주간 시간표','시간표'],['meal','급식표','급식']];
+  const tabs=[['today','오늘 할 일','오늘'],['week','주간 시간표','시간표'],['meal','급식표','급식'],['orig','학습안내 원본','학습안내']];
   let html=`<div class="kidhead"><h2>${esc(k.name)}</h2><span class="label">${esc(k.label||'')}</span>${S.admin?'<button class="editlink" type="button" data-act="settings">설정</button>':''}</div>
   <div class="tabs" role="tablist">${tabs.map(([id,l,sl])=>`<button class="tab" role="tab" type="button" data-tab="${id}" aria-selected="${S.tab===id}"><span class="tl">${l}</span><span class="ts">${sl}</span></button>`).join('')}</div>`;
   if(!S.canWrite)html+=`<p class="notice">이 계정은 보기만 할 수 있어요. 체크는 저장되지 않아요.</p>`;
   if(S.tab==='today')html+=renderToday(k);
   else if(S.tab==='week')html+=renderWeek(k);
   else if(S.tab==='meal')html+=renderMeal(k);
+  else if(S.tab==='orig')html+=renderOrig(k);
 
   else html+=renderMonth(k);
   main.innerHTML=html;
@@ -1034,6 +1046,37 @@ JSON 하나만 답해요. 형식 예:
   }catch(e){S.readMsg=sampleErr(e)}
   finally{S.reading=false;S.ctl=null;render()}
 }
+/* ---------- 학습안내 원본 (비밀번호로 잠긴 originals/<아이>-<월요일>.enc) ---------- */
+async function loadOrig(id){
+  if(S.origCache[id])return;S.origCache[id]={status:'loading'};
+  try{
+    const r=await fetch(`originals/${id}.enc?t=${Date.now()}`,{cache:'no-store'});
+    if(!r.ok){S.origCache[id]={status:'none'};render();return}
+    const enc=await r.json();
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},window.__cttKey,b64d(enc.ct));
+    S.origCache[id]={status:'ok',data:JSON.parse(new TextDecoder().decode(pt))};
+  }catch(e){S.origCache[id]={status:'error'}}
+  render();
+}
+function origTable(cells){
+  const rows={};(cells||[]).forEach(c=>{(rows[c.r]=rows[c.r]||[]).push(c)});
+  return `<div class="origscroll"><table class="origt">${Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>`<tr>${rows[r].sort((a,b)=>a.c-b.c).map(c=>`<td${+c.rs>1?` rowspan="${+c.rs}"`:''}${+c.cs>1?` colspan="${+c.cs}"`:''}>${(c.t||[]).map(esc).join('<br>')}</td>`).join('')}</tr>`).join('')}</table></div>`;
+}
+function renderOrig(k){
+  const mon=mondayOf(S.weekDate),fri=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+4),isThis=sameDay(mon,mondayOf(new Date()));
+  const id=`${k.id}-${ymd(mon)}`;loadOrig(id);
+  const o=S.origCache[id];
+  const zoomBtn=`<div class="origtools"><button class="chip" type="button" data-act="origzoom">${S.origZoom?'작게 보기':'크게 보기'}</button></div>`;
+  let body;
+  if(!o||o.status==='loading')body='<p class="empty">원본을 불러오는 중이에요…</p>';
+  else if(o.status==='none')body='<p class="empty">이 주의 학습안내 원본이 없어요.</p>';
+  else if(o.status==='error')body='<p class="empty">원본을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>';
+  else if(o.data.type==='image')body=`${zoomBtn}<div class="origimg${S.origZoom?' zoom':''}"><img src="data:${esc(o.data.mime)};base64,${o.data.b64}" alt="${esc(k.name)} 주간학습안내 원본"></div>`;
+  else body=`${zoomBtn}<div class="origwrap${S.origZoom?' zoom':''}"><h3 class="origtitle">${esc(o.data.title||'주간학습안내')}</h3>${origTable(o.data.cells)}</div>`;
+  return `<section style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
+    <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}</div>
+    ${body}</section>`;
+}
 function renderMonth(k){
   const m=S.month,y=m.getFullYear(),mo=m.getMonth();
   const first=new Date(y,mo,1),last=new Date(y,mo+1,0).getDate(),today=new Date();
@@ -1246,6 +1289,7 @@ document.addEventListener('click',ev=>{
   switch(d.act){
     case 'close':closeModal();break;
     case 'stopread':S.ctl?.abort();break;
+    case 'origzoom':S.origZoom=!S.origZoom;render();break;
     case 'kinds':openModal({type:'kinds',list:clone(kindList())});break;
     case 'kadd':{syncKinds();const used=S.modal.list.map(k=>k.color);S.modal.list.push({id:'k'+uid(),label:'새 종류',color:PALETTE.find(c=>!used.includes(c))||'home'});S.modal.keepFocus=true;S.modal.err='';renderModal();
       const ins=document.querySelectorAll('#kindsForm .kin');const last=ins[ins.length-1];if(last){last.focus();last.select()}break}
@@ -1390,7 +1434,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261203121939';
+const APP_BUILD='b-20261203231034';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
@@ -1401,14 +1445,14 @@ const APP_BUILD='b-20261203121939';
   catch(e){err.textContent='자료를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.';lockEl.hidden=false;return}
   const tryKey=async key=>{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},key,b64d(enc.ct));return JSON.parse(new TextDecoder().decode(pt))};
   try{const raw=localStorage.getItem('ctt-key'),salt=localStorage.getItem('ctt-salt');
-    if(raw&&salt===enc.salt){const key=await crypto.subtle.importKey('raw',b64d(raw),'AES-GCM',false,['decrypt']);return boot(await tryKey(key))}}catch(e){}
+    if(raw&&salt===enc.salt){const key=await crypto.subtle.importKey('raw',b64d(raw),'AES-GCM',false,['decrypt']);const data=await tryKey(key);window.__cttKey=key;return boot(data)}}catch(e){}
   lockEl.hidden=false;setTimeout(()=>document.getElementById('lockpw').focus(),50);
   form.addEventListener('submit',async ev=>{
     ev.preventDefault();err.textContent='여는 중…';
     try{const pw=document.getElementById('lockpw').value;
       const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
       const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64d(enc.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt']);
-      const data=await tryKey(key);
+      const data=await tryKey(key);window.__cttKey=key;
       try{localStorage.setItem('ctt-key',b64e(await crypto.subtle.exportKey('raw',key)));localStorage.setItem('ctt-salt',enc.salt)}catch(e){}
       err.textContent='';boot(data);
     }catch(e){err.textContent='비밀번호가 맞지 않아요.'}

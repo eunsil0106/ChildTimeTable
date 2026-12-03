@@ -1,6 +1,7 @@
 // 사용법:
 //   node tools/crypt.mjs encrypt <비밀번호> [private/data.json] [data.enc]
 //   node tools/crypt.mjs decrypt <비밀번호> [data.enc] [private/data.json]
+//   학습안내 원본: node tools/crypt.mjs encrypt <비밀번호> private/originals/<아이>-<월요일>.json originals/<아이>-<월요일>.enc
 // 같은 salt를 계속 써서, 아이들 휴대폰에 저장된 열쇠가 그대로 동작하게 해요.
 import fs from 'fs';
 const [,, mode, pw, a, b] = process.argv;
@@ -15,7 +16,9 @@ if (mode === 'encrypt') {
   const inF = a || 'private/data.json', outF = b || 'data.enc';
   const plain = JSON.stringify(JSON.parse(fs.readFileSync(inF, 'utf8')));
   let salt, iter = ITER;
-  if (fs.existsSync(outF)) { const old = JSON.parse(fs.readFileSync(outF, 'utf8')); salt = b64d(old.salt); iter = old.iter; }
+  // 모든 암호 파일은 data.enc 와 같은 salt 를 써야 휴대폰에 저장된 열쇠로 열 수 있어요
+  const ref = fs.existsSync(outF) ? outF : (fs.existsSync('data.enc') ? 'data.enc' : null);
+  if (ref) { const old = JSON.parse(fs.readFileSync(ref, 'utf8')); salt = b64d(old.salt); iter = old.iter; }
   else salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(salt, iter), enc.encode(plain));
