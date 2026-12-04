@@ -623,8 +623,12 @@ function msgPanel(){
   };
   return `<div class="panel msgs">${box('mom','엄마가 할 말',momSide&&S.canWrite,!momSide&&S.canWrite,'내가','아직 엄마 말이 없어요')}${box('kid','내가 할 말',!momSide&&S.canWrite,momSide&&S.canWrite,'엄마','엄마에게 하고 싶은 말을 써 보세요')}</div>`;
 }
+function prefetchOrig(){
+  clearTimeout(prefetchOrig._t);
+  prefetchOrig._t=setTimeout(()=>{if(S.kidId&&window.__cttKey)loadOrig(`${S.kidId}-${ymd(mondayOf(new Date()))}`)},3000);
+}
 function ensureChecks(){
-  ensureMeals();ensurePlan();ensureMsgs();
+  ensureMeals();ensurePlan();ensureMsgs();prefetchOrig();
   const path=checksPathFor();
   if(path===S.checksKey)return;
   if(S.unsubChecks){S.unsubChecks();S.unsubChecks=null}
@@ -1139,17 +1143,24 @@ JSON 하나만 답해요. 형식 예:
 /* ---------- 학습안내 원본 (비밀번호로 잠긴 originals/<아이>-<월요일>.enc) ---------- */
 async function loadOrig(id){
   if(S.origCache[id])return;S.origCache[id]={status:'loading'};
-  if(Remote.url){try{const docs=await Remote.prefix(`origu/${id}/`),meta=docs[`origu/${id}/meta`];
-    if(meta){let data=meta;if(meta.type==='image'){let b='';for(let i=0;i<meta.n;i++){const p=docs[`origu/${id}/p${i}`];if(!p)throw 0;b+=p.d}data={type:'image',mime:meta.mime,b64:b}}
-      S.origCache[id]={status:'ok',data};render();return}}catch(e){}}
-  try{
-    const r=await fetch(`originals/${id}.enc?t=${Date.now()}`,{cache:'no-store'});
-    if(!r.ok){S.origCache[id]={status:'none'};render();return}
-    const enc=await r.json();
-    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},window.__cttKey,b64d(enc.ct));
-    S.origCache[id]={status:'ok',data:JSON.parse(new TextDecoder().decode(pt))};
-  }catch(e){S.origCache[id]={status:'error'}}
-  render();
+  // GitHub 원본과 구글 시트(새로 올린 원본)를 동시에 불러와서, 먼저 온 것부터 보여 줘요
+  const stat=(async()=>{try{
+    const r=await fetch(`originals/${id}.enc`,{cache:'no-cache'});if(!r.ok)return null;
+    const enc=await r.json();const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},window.__cttKey,b64d(enc.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }catch(e){return undefined}})();
+  const rem=(async()=>{if(!Remote.url)return null;try{
+    const docs=await Remote.prefix(`origu/${id}/`),meta=docs[`origu/${id}/meta`];if(!meta)return null;
+    if(meta.type!=='image')return meta;
+    let b='';for(let i=0;i<meta.n;i++){const p=docs[`origu/${id}/p${i}`];if(!p)return undefined;b+=p.d}
+    return {type:'image',mime:meta.mime,b64:b};
+  }catch(e){return undefined}})();
+  let remoteDone=false;
+  stat.then(d=>{if(d&&!remoteDone&&S.origCache[id].status==='loading'){S.origCache[id]={status:'ok',data:d};render()}});
+  const [sd,rd]=await Promise.all([stat,rem]);remoteDone=true;
+  if(rd){S.origCache[id]={status:'ok',data:rd};render();return}
+  if(sd){if(S.origCache[id].status!=='ok'){S.origCache[id]={status:'ok',data:sd};render()}return}
+  S.origCache[id]={status:sd===null&&rd===null?'none':'error'};render();
 }
 async function saveOrig(id,orig){
   if(!Remote.url){toast('구글 시트가 연결되지 않아 원본을 저장할 수 없어요');return}
@@ -1603,7 +1614,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204034051';
+const APP_BUILD='b-20261204034310';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
