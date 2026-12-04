@@ -395,6 +395,15 @@ button.cell:hover{border-color:var(--line)}
 
 /* 아이별 배경 무늬 */
 body{background-image:var(--kid-pattern,none),var(--kid-glow,none);background-size:140px 140px,100% 320px;background-repeat:repeat,no-repeat}
+/* 급식: 보기 전환, 오늘 급식 */
+.viewsw{display:flex;gap:6px}
+.viewsw .chip{font-weight:700}
+.viewsw .chip[aria-pressed="true"]{background:var(--kid);border-color:var(--kid);color:#fff}
+.panel.todaymeal{border:2px solid var(--kid);background:var(--kid-soft)}
+.panel.todaymeal h3{margin-bottom:8px}
+.todaymeal .meal-i{font-size:15px}
+.mcell.today{border:2px solid var(--kid);background:var(--kid-soft);box-shadow:none}
+.todaytag{display:inline-block;background:var(--kid);color:#fff;font-size:10.5px;font-weight:700;border-radius:6px;padding:0 6px;margin-right:4px}
 /* 학습안내 원본 */
 .origtools{display:flex;justify-content:flex-end}
 .origimg{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;max-height:78vh}
@@ -446,7 +455,7 @@ const KIDCOLORS={scarlet:'#F2542D',black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF
 const KID_COLOR_BY_ID={yeonwoo:'scarlet',seowoo:'purple',eunwoo:'sky'};
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={mealView:'list',origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -857,11 +866,26 @@ function renderMeal(k){
     const date=new Date(y,mo,d),dow=date.getDay();if(dow===0||dow===6)continue;
     if(!started){for(let i=1;i<dow;i++)cells+='<div class="mcell blank" aria-hidden="true"></div>';started=true}
     const key=ymd(date),md=days[key],tag=S.admin?'button':'div',items=md?.items||[];
-    cells+=`<${tag} ${S.admin?`type="button" data-editmeal="${key}"`:''} class="mcell${sameDay(date,today)?' today':''}"><span class="md">${mo+1}/${d} ${DAYS[dow]}${md?.note?`<span class="mn">${esc(md.note)}</span>`:''}</span>${items.length?`<span class="meal">${items.map(i=>itemHtml(i,al)).join('')}</span>`:(md?'':'<span class="al">급식 정보 없음</span>')}</${tag}>`;
+    cells+=`<${tag} ${S.admin?`type="button" data-editmeal="${key}"`:''} class="mcell${sameDay(date,today)?' today':''}"><span class="md">${sameDay(date,today)?'<span class="todaytag">오늘</span>':''}${mo+1}/${d} ${DAYS[dow]}${md?.note?`<span class="mn">${esc(md.note)}</span>`:''}</span>${items.length?`<span class="meal">${items.map(i=>itemHtml(i,al)).join('')}</span>`:(md?'':'<span class="al">급식 정보 없음</span>')}</${tag}>`;
+  }
+  const isThisMonth=y===today.getFullYear()&&mo===today.getMonth();
+  const tmd=days[ymd(today)],tdow=today.getDay();
+  const todayCard=isThisMonth&&tdow>0&&tdow<6?`<div class="panel todaymeal"><h3>오늘 급식 <span class="sub">${today.getMonth()+1}/${today.getDate()} ${DAYS[tdow]}요일${tmd&&tmd.note?' · '+esc(tmd.note):''}</span></h3>${tmd&&(tmd.items||[]).length?`<div class="meal">${tmd.items.map(i=>itemHtml(i,al)).join('')}</div>`:`<p class="empty" style="margin:0">${tmd&&tmd.note?esc(tmd.note):'오늘은 급식 정보가 없어요'}</p>`}</div>`:'';
+  const viewSw=`<div class="viewsw" role="group" aria-label="보기 방식"><button type="button" class="chip" data-mview="list" aria-pressed="${S.mealView!=='orig'}">표로 보기</button><button type="button" class="chip" data-mview="orig" aria-pressed="${S.mealView==='orig'}">원본 보기</button></div>`;
+  if(S.mealView==='orig'){
+    const id=`meal-${y}-${pad(mo+1)}`;loadOrig(id);const o=S.origCache[id];
+    let body;
+    if(!o||o.status==='loading')body='<p class="empty">원본을 불러오는 중이에요…</p>';
+    else if(o.status!=='ok')body=`<p class="empty">${o.status==='none'?'이 달 급식표 원본이 없어요.':'원본을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'}</p>`;
+    else body=`<div class="origtools"><button class="chip" type="button" data-act="origzoom">${S.origZoom?'작게 보기':'크게 보기'}</button></div><div class="origimg${S.origZoom?' zoom':''}"><img src="data:${esc(o.data.mime)};base64,${o.data.b64}" alt="${y}년 ${mo+1}월 급식표 원본"></div>`;
+    return `<section style="display:flex;flex-direction:column;gap:12px;margin-top:4px">
+    <div class="monthhead"><button class="navbtn" type="button" data-mmon="-1" aria-label="이전 달">‹</button><h3>${y}년 ${mo+1}월 급식표</h3><button class="navbtn" type="button" data-mmon="1" aria-label="다음 달">›</button></div>
+    ${viewSw}${todayCard}${body}</section>`;
   }
   const alTxt=al.length?`${esc(k.name)} 알레르기: ${al.map(a=>esc(ALLERGENS[a])).join(', ')}. 해당 메뉴는 빨간색으로 표시돼요.`:`${esc(k.name)}의 알레르기 정보가 없어요.${S.admin?' 설정에서 넣을 수 있어요.':''}`;
   return `<section style="display:flex;flex-direction:column;gap:12px;margin-top:4px">
     <div class="monthhead"><button class="navbtn" type="button" data-mmon="-1" aria-label="이전 달">‹</button><h3>${y}년 ${mo+1}월 급식표</h3><button class="navbtn" type="button" data-mmon="1" aria-label="다음 달">›</button>${upBtn('f-mealimg','+ 급식표 올리기','meal',S.readMsg)}</div>
+    ${viewSw}${todayCard}
     ${S.meals.school?`<p style="margin:0;color:var(--muted);font-size:13px">${esc(S.meals.school)} · 식재료나 학교 사정으로 바뀔 수 있어요</p>`:''}
     ${has?'':`<p class="notice">이 달 급식표가 아직 없어요.${S.admin?' 날짜 칸을 눌러 메뉴를 넣을 수 있어요.':''}</p>`}
     <details class="panel legendbox"><summary>알레르기 번호 보기</summary><div class="allist">${ALLERGENS.slice(1).map((a,i)=>`<span>${i+1} ${a}</span>`).join('')}</div></details>
@@ -1422,6 +1446,7 @@ document.addEventListener('click',ev=>{
     S.modal.keepFocus=true;renderModal();return}
   if(d.readmsg){toggleRead(d.readmsg,d.mid);return}
   if(d.msg){openModal({type:'msg',who:d.msg,id:d.mid||null});return}
+  if(d.mview){S.mealView=d.mview;render();return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
   if(d.dayplan){openModal({type:'dayplan',date:d.dayplan,ev:d.ev});return}
   if(d.edite&&S.admin){const e=(kid().events||[]).find(x=>x.id===d.edite);if(e)openModal({type:'event',data:clone(e)});return}
@@ -1578,7 +1603,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204033914';
+const APP_BUILD='b-20261204034051';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
