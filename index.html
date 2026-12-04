@@ -565,7 +565,6 @@ function planExtras(){
   const p=S.plan;if(!p.days)return '';
   let h='';
   if(p.supplies)h+=`<div class="panel"><h3>이번 주 준비물</h3><p style="margin:0">${esc(p.supplies)}</p></div>`;
-  if((p.notices||[]).length)h+=`<div class="panel"><h3>가정통신</h3><ol class="notices">${p.notices.map(n=>`<li>${esc(n)}</li>`).join('')}</ol></div>`;
   if(S.admin)h+=`<button class="danger${S.planArmed?' armed':''}" type="button" data-act="delplan" style="align-self:flex-start">${S.planArmed?'한 번 더 누르면 이 주 계획을 지워요':'이 주 학습계획 지우기'}</button>`;
   return h;
 }
@@ -1641,7 +1640,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204040520';
+const APP_BUILD='b-20261204040553';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
