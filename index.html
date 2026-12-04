@@ -1143,6 +1143,20 @@ async function shrinkImage(file){
   const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(bmp,0,0,w,h);
   return c.toDataURL('image/jpeg',0.72).split(',')[1];
 }
+// PDF → 그림 (pdf.js 를 처음 쓸 때만 불러와요). 앞 3쪽까지 위아래로 이어 붙여 JPEG 로 만들어요
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+function loadPdfJs(){return window.pdfjsLib?Promise.resolve(window.pdfjsLib):new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=PDFJS+'pdf.min.js';sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(window.pdfjsLib)};sc.onerror=()=>no({code:'pdfjs'});document.head.appendChild(sc)})}
+async function pdfToImage(buf){
+  const lib=await loadPdfJs(),doc=await lib.getDocument({data:new Uint8Array(buf)}).promise;
+  const n=Math.min(doc.numPages,3),W=1100,pages=[];
+  for(let i=1;i<=n;i++){const pg=await doc.getPage(i),v0=pg.getViewport({scale:1}),vp=pg.getViewport({scale:W/v0.width});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:ctx,viewport:vp}).promise;pages.push(c)}
+  const out=document.createElement('canvas');out.width=W;out.height=pages.reduce((h,c)=>h+c.height,0);
+  const o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,out.width,out.height);let y=0;for(const c of pages){o.drawImage(c,0,y);y+=c.height}
+  return {b64:out.toDataURL('image/jpeg',0.72).split(',')[1],pages:doc.numPages};
+}
 async function uploadOrig(file){
   const k=kid();if(!k)return;
   const nm=file.name||'이름 없는 파일';
@@ -1152,7 +1166,7 @@ async function uploadOrig(file){
     const buf=await file.arrayBuffer(),hd=new Uint8Array(buf.slice(0,8));
     const isOle=hd[0]===0xD0&&hd[1]===0xCF&&hd[2]===0x11&&hd[3]===0xE0;
     const isZip=hd[0]===0x50&&hd[1]===0x4B;
-    const isJpg=hd[0]===0xFF&&hd[1]===0xD8,isPng=hd[0]===0x89&&hd[1]===0x50;
+    const isJpg=hd[0]===0xFF&&hd[1]===0xD8,isPng=hd[0]===0x89&&hd[1]===0x50,isPdf=hd[0]===0x25&&hd[1]===0x50&&hd[2]===0x44&&hd[3]===0x46;
     if(isZip&&/hwpx$/i.test(nm)||(isZip&&!/^image\//.test(file.type))){S.origMsg=`받은 파일: ${nm} · HWPX 형식은 아직 못 읽어요. 한글에서 HWP로 저장하거나 사진으로 올려 주세요.`;render();return}
     if(isOle){
       const p=await hwpParse(buf);
@@ -1161,12 +1175,16 @@ async function uploadOrig(file){
       S.origMsg='';
       if(doc)openModal({type:'planpreview',path:`plans/${k.id}-${week}`,doc,exists:!!Store.get(`plans/${k.id}-${week}`),kidName:k.name,orig,origId:`${k.id}-${week}`});
       else openModal({type:'origpreview',orig,origId:`${k.id}-${week}`,week,kidName:k.name,note:'표에서 요일과 교시를 찾지 못해 시간표에는 넣지 못했어요. 원본만 저장해요.'});
+    }else if(isPdf){
+      const {b64,pages}=await pdfToImage(buf),week=ymd(mondayOf(S.weekDate));
+      S.origMsg='';
+      openModal({type:'origpreview',orig:{type:'image',mime:'image/jpeg',b64},origId:`${k.id}-${week}`,week,kidName:k.name,note:`PDF는 그림으로 바꿔서 원본만 저장해요${pages>3?' (앞 3쪽까지)':''}. 시간표에도 넣으려면 이 PDF를 Claude 대화에 보내 주세요.`});
     }else if(isJpg||isPng||/^image\//.test(file.type)||/\.(jpe?g|png|webp)$/i.test(nm)){
       const b64=await shrinkImage(file),week=ymd(mondayOf(S.weekDate));
       S.origMsg='';
       openModal({type:'origpreview',orig:{type:'image',mime:'image/jpeg',b64},origId:`${k.id}-${week}`,week,kidName:k.name,note:'사진은 글자를 자동으로 읽을 수 없어서 원본만 저장해요. 시간표에도 넣으려면 이 사진을 Claude 대화에 보내 주세요.'});
-    }else{S.origMsg=`받은 파일: ${nm} · HWP 파일이나 사진(JPG·PNG)만 올릴 수 있어요.`;render()}
-  }catch(e){S.origMsg=`받은 파일: ${nm} · 파일을 읽지 못했어요. 다른 파일로 다시 해 주세요.`;render()}
+    }else{S.origMsg=`받은 파일: ${nm} · HWP·PDF 파일이나 사진(JPG·PNG)만 올릴 수 있어요.`;render()}
+  }catch(e){S.origMsg=`받은 파일: ${nm} · ${e&&e.code==='pdfjs'?'PDF를 여는 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.':'파일을 읽지 못했어요. 다른 파일로 다시 해 주세요.'}`;render()}
 }
 function origTable(cells){
   const rows={};(cells||[]).forEach(c=>{(rows[c.r]=rows[c.r]||[]).push(c)});
@@ -1184,7 +1202,7 @@ function renderOrig(k){
   else if(o.data.type==='image')body=`${zoomBtn}<div class="origimg${S.origZoom?' zoom':''}"><img src="data:${esc(o.data.mime)};base64,${o.data.b64}" alt="${esc(k.name)} 주간학습안내 원본"></div>`;
   else body=`${zoomBtn}<div class="origwrap${S.origZoom?' zoom':''}"><h3 class="origtitle">${esc(o.data.title||'주간학습안내')}</h3>${origTable(o.data.cells)}</div>`;
   return `<section style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
-    <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}${S.admin&&S.canWrite?`<span class="upinline"><label class="chip filebtn">+ 새 학습안내 넣기<input type="file" id="f-origup" accept=".hwp,.HWP,image/*"></label></span>`:''}</div>
+    <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}${S.admin&&S.canWrite?`<span class="upinline"><label class="chip filebtn">+ 새 학습안내 넣기<input type="file" id="f-origup" accept=".hwp,.HWP,.pdf,application/pdf,image/*"></label></span>`:''}</div>
     ${S.origMsg?`<p class="notice">${esc(S.origMsg)}</p>`:''}
     ${body}</section>`;
 }
@@ -1560,7 +1578,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204033230';
+const APP_BUILD='b-20261204033739';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
