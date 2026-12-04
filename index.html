@@ -1145,22 +1145,28 @@ async function shrinkImage(file){
 }
 async function uploadOrig(file){
   const k=kid();if(!k)return;
-  if(/\.hwpx$/i.test(file.name)){S.origMsg='HWPX 파일은 아직 못 읽어요. 한글에서 HWP로 저장하거나 사진으로 올려 주세요.';render();return}
-  S.origMsg='파일을 읽는 중이에요…';render();
+  const nm=file.name||'이름 없는 파일';
+  S.origMsg=`받은 파일: ${nm} · 읽는 중이에요…`;render();
   try{
-    if(/\.hwp$/i.test(file.name)){
-      const p=await hwpParse(await file.arrayBuffer());
+    // 구글 드라이브 등에서 고르면 이름에 확장자가 없을 수 있어서, 파일 내용 첫 부분으로 종류를 알아봐요
+    const buf=await file.arrayBuffer(),hd=new Uint8Array(buf.slice(0,8));
+    const isOle=hd[0]===0xD0&&hd[1]===0xCF&&hd[2]===0x11&&hd[3]===0xE0;
+    const isZip=hd[0]===0x50&&hd[1]===0x4B;
+    const isJpg=hd[0]===0xFF&&hd[1]===0xD8,isPng=hd[0]===0x89&&hd[1]===0x50;
+    if(isZip&&/hwpx$/i.test(nm)||(isZip&&!/^image\//.test(file.type))){S.origMsg=`받은 파일: ${nm} · HWPX 형식은 아직 못 읽어요. 한글에서 HWP로 저장하거나 사진으로 올려 주세요.`;render();return}
+    if(isOle){
+      const p=await hwpParse(buf);
       let doc=null;try{doc=planFromHwp(p,k.id)}catch(e){}
       const week=doc?doc.week:ymd(mondayOf(S.weekDate)),orig={type:'table',title:p.pre[0]||'주간학습안내',cells:p.cells};
       S.origMsg='';
       if(doc)openModal({type:'planpreview',path:`plans/${k.id}-${week}`,doc,exists:!!Store.get(`plans/${k.id}-${week}`),kidName:k.name,orig,origId:`${k.id}-${week}`});
       else openModal({type:'origpreview',orig,origId:`${k.id}-${week}`,week,kidName:k.name,note:'표에서 요일과 교시를 찾지 못해 시간표에는 넣지 못했어요. 원본만 저장해요.'});
-    }else if(/^image\//.test(file.type)||/\.(jpe?g|png|webp)$/i.test(file.name)){
+    }else if(isJpg||isPng||/^image\//.test(file.type)||/\.(jpe?g|png|webp)$/i.test(nm)){
       const b64=await shrinkImage(file),week=ymd(mondayOf(S.weekDate));
       S.origMsg='';
       openModal({type:'origpreview',orig:{type:'image',mime:'image/jpeg',b64},origId:`${k.id}-${week}`,week,kidName:k.name,note:'사진은 글자를 자동으로 읽을 수 없어서 원본만 저장해요. 시간표에도 넣으려면 이 사진을 Claude 대화에 보내 주세요.'});
-    }else{S.origMsg='HWP 파일이나 사진(JPG·PNG)만 올릴 수 있어요.';render()}
-  }catch(e){S.origMsg='파일을 읽지 못했어요. 다른 파일로 다시 해 주세요.';render()}
+    }else{S.origMsg=`받은 파일: ${nm} · HWP 파일이나 사진(JPG·PNG)만 올릴 수 있어요.`;render()}
+  }catch(e){S.origMsg=`받은 파일: ${nm} · 파일을 읽지 못했어요. 다른 파일로 다시 해 주세요.`;render()}
 }
 function origTable(cells){
   const rows={};(cells||[]).forEach(c=>{(rows[c.r]=rows[c.r]||[]).push(c)});
@@ -1554,7 +1560,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204032423';
+const APP_BUILD='b-20261204033230';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
