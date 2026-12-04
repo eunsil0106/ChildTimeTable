@@ -1640,7 +1640,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204040553';
+const APP_BUILD='b-20261204044854';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
