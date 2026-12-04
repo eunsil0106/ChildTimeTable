@@ -411,11 +411,12 @@ body{background-image:var(--kid-pattern,none),var(--kid-glow,none);background-si
 .origimg{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fff;max-height:78vh}
 .origimg img{display:block;width:100%;max-width:none}
 .origimg.zoom img{width:220%}
-.origwrap{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+.origwrap{background:#fff;color:#111;border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
 .origscroll{overflow:auto}
 .origt{border-collapse:collapse;width:100%;min-width:620px;font-size:11.5px}
 .origwrap.zoom .origt{font-size:14px;min-width:960px}
-.origt td{border:1px solid var(--line);padding:4px 5px;vertical-align:middle;text-align:center;line-height:1.35;word-break:keep-all}
+.origt td{border:1px solid #8a8f93;padding:4px 5px;vertical-align:middle;text-align:center;line-height:1.35;word-break:keep-all}
+.origt td.long{text-align:left}
 .origtitle{text-align:center;font-family:var(--f-display);font-weight:400;font-size:20px;margin:2px 0 8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -959,6 +960,8 @@ async function hwpSections(buf){
   const readStream=e=>{if(e.size<cutoff){const p=chain(e.start,mfat),o=new Uint8Array(p.length*mss);p.forEach((x,i)=>o.set(mini.subarray(x*mss,x*mss+mss),i*mss));return o.subarray(0,e.size)}return readBig(e.start,e.size)};
   const fh=ents.find(e=>e.name==='FileHeader');if(!fh)throw {code:'not_hwp'};
   const compressed=(readStream(fh)[36]&1)===1,seen=new Set();
+  const di=ents.find(e=>e.name==='DocInfo'&&e.type===2);let docInfo=null;
+  if(di){docInfo=readStream(di);if(compressed)docInfo=await inflateRaw(docInfo)}
   const secs=ents.filter(e=>e.type===2&&/^Section\d+$/.test(e.name)&&!seen.has(e.name)&&seen.add(e.name)).sort((a,b)=>+a.name.slice(7)-+b.name.slice(7));
   const out=[];
   for(const s of secs){
@@ -966,20 +969,41 @@ async function hwpSections(buf){
     if(compressed)data=await inflateRaw(data);
     out.push(data);
   }
+  out.docInfo=docInfo;
   return out;
 }
 // 한글(HWP) 파일의 표를 칸(행·열·병합) 단위로 읽어요
+// 한글 색(COLORREF, 0x00BBGGRR) → #rrggbb. 흰색 배경·검은 글자는 기본값이라 null
+function hwpColor(c,skip){if(c>>>24)return null;const h='#'+[c&255,(c>>>8)&255,(c>>>16)&255].map(x=>x.toString(16).padStart(2,'0')).join('');return h===skip?null:h}
+function hwpRecords(data,fn){const v=new DataView(data.buffer,data.byteOffset,data.byteLength);let i=0;
+  while(i+4<=data.length){const h=v.getUint32(i,true);i+=4;const tag=h&0x3ff;let sz=h>>>20;if(sz===0xfff){sz=v.getUint32(i,true);i+=4}
+    const b=data.subarray(i,i+sz);i+=sz;fn(tag,b,new DataView(b.buffer,b.byteOffset,b.byteLength),sz)}}
+// 문단 글자를 글자 모양(색·굵기)별로 나눠요: [[글자, 색, 굵게], ...]
+function hwpRuns(b,pairs,shapes){
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength),n=b.length>>1,EXT=[1,2,3,9,11,12,14,15,16,17,18,21,22,23],runs=[];let p=0;
+  for(let j=0;j<n;){const c=v.getUint16(j*2,true);let ch='',step=1;
+    if(c<32){if(c===10||c===13||c===9)ch=' ';step=EXT.includes(c)?8:1}else ch=String.fromCharCode(c);
+    if(ch){while(p+1<pairs.length&&pairs[p+1][0]<=j)p++;const sh=(pairs[p]&&shapes[pairs[p][1]])||{},col=sh.color||null,bo=sh.bold?1:0;
+      const L=runs[runs.length-1];if(L&&L[1]===col&&L[2]===bo)L[0]+=ch;else runs.push([ch,col,bo])}
+    j+=step}
+  if(runs.length){runs[0][0]=runs[0][0].replace(/^\s+/,'');const L=runs[runs.length-1];L[0]=L[0].replace(/\s+$/,'')}
+  return runs.filter(r=>r[0]);
+}
+// 한글(HWP) 파일의 표를 칸(행·열·병합·배경색·글자색) 단위로 읽어요
 async function hwpParse(buf){
-  const cells=[],pre=[];let cur=null;
-  for(const data of await hwpSections(buf)){
-    const v=new DataView(data.buffer,data.byteOffset,data.byteLength);let i=0;
-    while(i+4<=data.length){
-      const h=v.getUint32(i,true);i+=4;const tag=h&0x3ff;let sz=h>>>20;if(sz===0xfff){sz=v.getUint32(i,true);i+=4}
-      const b=data.subarray(i,i+sz);i+=sz;
-      if(tag===72&&sz>=16){const bv=new DataView(b.buffer,b.byteOffset,b.byteLength);cur={r:bv.getUint16(10,true),c:bv.getUint16(8,true),cs:bv.getUint16(12,true)||1,rs:bv.getUint16(14,true)||1,t:[]};cells.push(cur)}
-      else if(tag===67){const t=hwpParaText(b);if(t)(cur?cur.t:pre).push(t)}
-    }
-  }
+  const cells=[],pre=[],secs=await hwpSections(buf),fills=[],shapes=[];
+  if(secs.docInfo)hwpRecords(secs.docInfo,(tag,b,bv,sz)=>{
+    if(tag===20){let bg=null;if(sz>=40&&(bv.getUint32(32,true)&1))bg=hwpColor(bv.getUint32(36,true),'#ffffff');fills.push(bg)}
+    else if(tag===21){let color=null,bold=false;if(sz>=56){color=hwpColor(bv.getUint32(52,true),'#000000');bold=!!(bv.getUint32(46,true)&2)}shapes.push({color,bold})}
+  });
+  let cur=null,last=null;
+  for(const data of secs)hwpRecords(data,(tag,b,bv,sz)=>{
+    if(tag===72&&sz>=16){cur={r:bv.getUint16(10,true),c:bv.getUint16(8,true),cs:bv.getUint16(12,true)||1,rs:bv.getUint16(14,true)||1,t:[],runs:[]};
+      if(sz>=34){const bf=bv.getUint16(32,true);if(bf&&fills[bf-1])cur.bg=fills[bf-1]}cells.push(cur);last=null}
+    else if(tag===67){const t=hwpParaText(b);if(t){if(cur){cur.t.push(t);cur.runs.push([[t,null,0]]);last={raw:b,cell:cur,idx:cur.runs.length-1}}else{pre.push(t);last=null}}else last=null}
+    else if(tag===68&&last){const pairs=[];for(let k=0;k+8<=sz;k+=8)pairs.push([bv.getUint32(k,true),bv.getUint32(k+4,true)]);
+      const r=hwpRuns(last.raw,pairs,shapes);if(r.length)last.cell.runs[last.idx]=r;last=null}
+  });
   return {pre,cells};
 }
 async function hwpText(buf){const p=await hwpParse(buf);return [...p.pre,...p.cells.flatMap(c=>[`[칸 ${c.r}행 ${c.c}열${c.cs>1?' 가로병합'+c.cs:''}]`,...c.t])].join('\n')}
@@ -1225,7 +1249,9 @@ async function uploadOrig(file){
 }
 function origTable(cells){
   const rows={};(cells||[]).forEach(c=>{(rows[c.r]=rows[c.r]||[]).push(c)});
-  return `<div class="origscroll"><table class="origt">${Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>`<tr>${rows[r].sort((a,b)=>a.c-b.c).map(c=>`<td${+c.rs>1?` rowspan="${+c.rs}"`:''}${+c.cs>1?` colspan="${+c.cs}"`:''}>${(c.t||[]).map(esc).join('<br>')}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  const okc=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
+  const body=c=>Array.isArray(c.runs)&&c.runs.length?c.runs.map(line=>line.map(([t,col,bo])=>(okc(col)||bo)?`<span style="${okc(col)?`color:${col};`:''}${bo?'font-weight:700;':''}">${esc(t)}</span>`:esc(t)).join('')).join('<br>'):(c.t||[]).map(esc).join('<br>');
+  return `<div class="origscroll"><table class="origt">${Object.keys(rows).map(Number).sort((a,b)=>a-b).map(r=>`<tr>${rows[r].sort((a,b)=>a.c-b.c).map(c=>`<td${+c.rs>1?` rowspan="${+c.rs}"`:''}${+c.cs>1?` colspan="${+c.cs}"`:''}${okc(c.bg)?` style="background:${c.bg}"`:''}${(c.t||[]).join('').length>60?' class="long"':''}>${body(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
 }
 function renderOrig(k){
   const mon=mondayOf(S.weekDate),fri=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+4),isThis=sameDay(mon,mondayOf(new Date()));
@@ -1615,7 +1641,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204035943';
+const APP_BUILD='b-20261204040520';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
