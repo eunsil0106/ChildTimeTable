@@ -11,11 +11,16 @@ function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 function doGet(e) {
+  // prefix: 이 글자로 시작하는 것만 / exclude: 이 글자로 시작하는 것은 빼고 (학습안내 원본 사진처럼 큰 자료)
+  const p = (e && e.parameter) || {};
+  const pre = String(p.prefix || '');
+  const ex = String(p.exclude || '').split(',').filter(String);
   const v = sheet_('docs', ['path', 'json', 'updated']).getDataRange().getValues();
   const docs = {};
   for (let i = 1; i < v.length; i++) {
-    if (!v[i][0]) continue;
-    try { docs[v[i][0]] = JSON.parse(v[i][1]); } catch (err) {}
+    const key = String(v[i][0] || '');
+    if (!key || !key.startsWith(pre) || ex.some(x => key.startsWith(x))) continue;
+    try { docs[key] = JSON.parse(v[i][1]); } catch (err) {}
   }
   return out_({ ok: true, docs: docs });
 }

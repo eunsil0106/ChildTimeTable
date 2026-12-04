@@ -446,7 +446,7 @@ const KIDCOLORS={scarlet:'#F2542D',black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF
 const KID_COLOR_BY_ID={yeonwoo:'scarlet',seowoo:'purple',eunwoo:'sky'};
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -903,7 +903,15 @@ function hwpParaText(b){
   for(let j=0;j<n;){const c=v.getUint16(j*2,true);if(c<32){if(c===10||c===13||c===9)out+=' ';j+=EXT.includes(c)?8:1}else{out+=String.fromCharCode(c);j++}}
   return out.trim();
 }
-async function hwpText(buf){
+// 압축 풀기: 끝에 붙은 여분 자료 때문에 브라우저가 오류를 내도, 풀린 내용은 그대로 써요
+async function inflateRaw(u8){
+  const ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter();
+  w.write(u8).catch(()=>{});w.close().catch(()=>{});
+  const r=ds.readable.getReader(),parts=[];let n=0;
+  try{for(;;){const {done,value}=await r.read();if(done)break;parts.push(value);n+=value.length}}catch(e){if(!n)throw e}
+  const out=new Uint8Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out;
+}
+async function hwpSections(buf){
   const dv=new DataView(buf),u8=new Uint8Array(buf),END=0xFFFFFFFA;
   if(buf.byteLength<512||dv.getUint32(0,true)!==0xE011CFD0)throw {code:'not_hwp'};
   const ss=1<<dv.getUint16(30,true),mss=1<<dv.getUint16(32,true),nFat=dv.getUint32(44,true),dirStart=dv.getUint32(48,true),cutoff=dv.getUint32(56,true),mfStart=dv.getUint32(60,true);
@@ -922,19 +930,77 @@ async function hwpText(buf){
   const fh=ents.find(e=>e.name==='FileHeader');if(!fh)throw {code:'not_hwp'};
   const compressed=(readStream(fh)[36]&1)===1,seen=new Set();
   const secs=ents.filter(e=>e.type===2&&/^Section\d+$/.test(e.name)&&!seen.has(e.name)&&seen.add(e.name)).sort((a,b)=>+a.name.slice(7)-+b.name.slice(7));
-  const lines=[];
+  const out=[];
   for(const s of secs){
     let data=readStream(s);
-    if(compressed)data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if(compressed)data=await inflateRaw(data);
+    out.push(data);
+  }
+  return out;
+}
+// 한글(HWP) 파일의 표를 칸(행·열·병합) 단위로 읽어요
+async function hwpParse(buf){
+  const cells=[],pre=[];let cur=null;
+  for(const data of await hwpSections(buf)){
     const v=new DataView(data.buffer,data.byteOffset,data.byteLength);let i=0;
     while(i+4<=data.length){
       const h=v.getUint32(i,true);i+=4;const tag=h&0x3ff;let sz=h>>>20;if(sz===0xfff){sz=v.getUint32(i,true);i+=4}
       const b=data.subarray(i,i+sz);i+=sz;
-      if(tag===72&&sz>=16){const bv=new DataView(b.buffer,b.byteOffset,b.byteLength);const c=bv.getUint16(8,true),r=bv.getUint16(10,true),cs=bv.getUint16(12,true);lines.push(`[칸 ${r}행 ${c}열${cs>1?' 가로병합'+cs:''}]`)}
-      else if(tag===67){const t=hwpParaText(b);if(t)lines.push(t)}
+      if(tag===72&&sz>=16){const bv=new DataView(b.buffer,b.byteOffset,b.byteLength);cur={r:bv.getUint16(10,true),c:bv.getUint16(8,true),cs:bv.getUint16(12,true)||1,rs:bv.getUint16(14,true)||1,t:[]};cells.push(cur)}
+      else if(tag===67){const t=hwpParaText(b);if(t)(cur?cur.t:pre).push(t)}
     }
   }
-  return lines.join('\n');
+  return {pre,cells};
+}
+async function hwpText(buf){const p=await hwpParse(buf);return [...p.pre,...p.cells.flatMap(c=>[`[칸 ${c.r}행 ${c.c}열${c.cs>1?' 가로병합'+c.cs:''}]`,...c.t])].join('\n')}
+// 주간학습안내 표 → 시간표용 학습계획 (요일 머리줄과 'N교시' 칸을 찾아서 읽어요)
+function planFromHwp(p,kidId){
+  const cells=p.cells,txt=c=>(c.t||[]).join(' ').trim(),DOW={'월':1,'화':2,'수':3,'목':4,'금':5,'토':6};
+  const byRow={};cells.forEach(c=>(byRow[c.r]=byRow[c.r]||[]).push(c));
+  const rows=Object.keys(byRow).map(Number).sort((a,b)=>a-b);
+  let hdr=null,dayCols=[];
+  for(const r of rows){
+    const ds=byRow[r].map(c=>{const m=txt(c).match(/^([월화수목금토])\s*(?:요일)?\s*\(?\s*(\d{1,2})\s*일?\s*\)?/);return m?{c:c.c,dow:DOW[m[1]],day:+m[2]}:null}).filter(Boolean);
+    if(ds.length>=3){hdr=r;dayCols=ds;break}
+  }
+  if(hdr==null)throw {code:'parse'};
+  const labelMax=Math.min(...dayCols.map(d=>d.c));
+  const topText=[...p.pre,...cells.filter(c=>c.r<hdr).map(txt)].join(' ');
+  const first=dayCols.slice().sort((a,b)=>a.dow-b.dow)[0];
+  const tm=topText.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  const now=new Date();let month=tm?+tm[1]:now.getMonth()+1,year=now.getFullYear();
+  if(month-(now.getMonth()+1)>6)year--;else if((now.getMonth()+1)-month>6)year++;
+  const monday=mondayOf(new Date(year,month-1,first.day-(first.dow-1)));
+  const dateOf=dow=>ymd(new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+dow-1));
+  const valAt=(r,dc)=>{const c=(byRow[r]||[]).find(c=>c.c>=labelMax&&c.c<=dc.c&&dc.c<c.c+c.cs);return c?c.t:[]};
+  const join=a=>a.join(' · ').replace(/[\s,]+$/,'').trim();
+  const subj=a=>{const x=a.join(' ').trim();return /^[가-힣](\s[가-힣])+$/.test(x)?x.replace(/\s/g,''):x};
+  const days={};dayCols.forEach(dc=>{days[dateOf(dc.dow)]={morning:'',periods:[]}});
+  let supplies='';const notices=[];
+  for(const L of cells.filter(c=>c.c===0&&c.r>hdr).sort((a,b)=>a.r-b.r)){
+    const t=txt(L);if(!t)continue;
+    const pm=t.match(/(\d)\s*교시/);
+    if(pm){
+      const n=+pm[1],time=(t.match(/\d{1,2}:\d{2}\s*~\s*\d{1,2}:\d{2}/)||[''])[0].replace(/\s/g,'');
+      dayCols.forEach(dc=>{const su=subj(valAt(L.r,dc)),content=L.rs>=2?join(valAt(L.r+1,dc)):'';let page=L.rs>=3?join(valAt(L.r+2,dc)):'';if(/^[-*\s·]*$/.test(page))page='';
+        if(su||content)days[dateOf(dc.dow)].periods.push({p:n,time,subject:su,content,page})});
+      continue;
+    }
+    if(/아침/.test(t)){dayCols.forEach(dc=>{days[dateOf(dc.dow)].morning=join(valAt(L.r,dc))});continue}
+    if(/준비물/.test(t)){const per=dayCols.map(dc=>join(valAt(L.r,dc)));
+      if(per.every(x=>x===per[0]))supplies=per[0];else dayCols.forEach((dc,i)=>{if(per[i])days[dateOf(dc.dow)].supplies=per[i]});continue}
+    if(/가정|통신|안전|알림/.test(t)){
+      const items=[];(byRow[L.r]||[]).filter(c=>c!==L).flatMap(c=>c.t).forEach(x=>{x=x.trim();if(!x)return;
+        if(!items.length||(/^(♠|♣|●|◆|■|※|\d{1,2}[.)])/.test(x)))items.push(x.replace(/^(♠|♣|●|◆|■|※|\d{1,2}[.)])\s*/,''));else items[items.length-1]+='\n'+x});
+      notices.push(...items.map(x=>(/안전/.test(t)&&!/가정|통신/.test(t)?'[안전한 생활] ':'')+x));
+    }
+  }
+  for(const k of Object.keys(days))if(!days[k].periods.length&&!days[k].morning)delete days[k];
+  if(!Object.values(days).some(d=>d.periods.length))throw {code:'parse'};
+  const fri=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+4);
+  const wk=(topText.match(/\((\d+)\s*주\)/)||[])[1];
+  const cls=(topText.match(/\d\s*학년\s*\d+\s*반/)||[''])[0];
+  return {kid:kidId,week:ymd(monday),title:`주간학습안내${wk?` (${wk}주)`:''} ${monday.getMonth()+1}/${monday.getDate()}~${fri.getMonth()+1}/${fri.getDate()}${cls?' · '+cls:''}`,days,supplies,notices:notices.slice(0,20).map(x=>x.slice(0,400))};
 }
 async function readPlan(file){
   const k=kid();if(!S.sample||S.reading||!k)return;
@@ -1049,6 +1115,9 @@ JSON 하나만 답해요. 형식 예:
 /* ---------- 학습안내 원본 (비밀번호로 잠긴 originals/<아이>-<월요일>.enc) ---------- */
 async function loadOrig(id){
   if(S.origCache[id])return;S.origCache[id]={status:'loading'};
+  if(Remote.url){try{const docs=await Remote.prefix(`origu/${id}/`),meta=docs[`origu/${id}/meta`];
+    if(meta){let data=meta;if(meta.type==='image'){let b='';for(let i=0;i<meta.n;i++){const p=docs[`origu/${id}/p${i}`];if(!p)throw 0;b+=p.d}data={type:'image',mime:meta.mime,b64:b}}
+      S.origCache[id]={status:'ok',data};render();return}}catch(e){}}
   try{
     const r=await fetch(`originals/${id}.enc?t=${Date.now()}`,{cache:'no-store'});
     if(!r.ok){S.origCache[id]={status:'none'};render();return}
@@ -1057,6 +1126,41 @@ async function loadOrig(id){
     S.origCache[id]={status:'ok',data:JSON.parse(new TextDecoder().decode(pt))};
   }catch(e){S.origCache[id]={status:'error'}}
   render();
+}
+async function saveOrig(id,orig){
+  if(!Remote.url){toast('구글 시트가 연결되지 않아 원본을 저장할 수 없어요');return}
+  S.origCache[id]={status:'ok',data:orig};render();
+  try{
+    if(orig.type==='image'){const parts=orig.b64.match(/[\s\S]{1,40000}/g)||[];
+      for(let i=0;i<parts.length;i++)await Remote.raw(`origu/${id}/p${i}`,{d:parts[i]});
+      await Remote.raw(`origu/${id}/meta`,{type:'image',mime:orig.mime,n:parts.length,at:Date.now()});}
+    else await Remote.raw(`origu/${id}/meta`,{...orig,at:Date.now()});
+    toast('원본을 저장했어요');
+  }catch(e){toast('원본을 저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요')}
+}
+async function shrinkImage(file){
+  const bmp=await createImageBitmap(file),w=Math.min(1100,bmp.width),h=Math.round(bmp.height*w/bmp.width);
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(bmp,0,0,w,h);
+  return c.toDataURL('image/jpeg',0.72).split(',')[1];
+}
+async function uploadOrig(file){
+  const k=kid();if(!k)return;
+  if(/\.hwpx$/i.test(file.name)){S.origMsg='HWPX 파일은 아직 못 읽어요. 한글에서 HWP로 저장하거나 사진으로 올려 주세요.';render();return}
+  S.origMsg='파일을 읽는 중이에요…';render();
+  try{
+    if(/\.hwp$/i.test(file.name)){
+      const p=await hwpParse(await file.arrayBuffer());
+      let doc=null;try{doc=planFromHwp(p,k.id)}catch(e){}
+      const week=doc?doc.week:ymd(mondayOf(S.weekDate)),orig={type:'table',title:p.pre[0]||'주간학습안내',cells:p.cells};
+      S.origMsg='';
+      if(doc)openModal({type:'planpreview',path:`plans/${k.id}-${week}`,doc,exists:!!Store.get(`plans/${k.id}-${week}`),kidName:k.name,orig,origId:`${k.id}-${week}`});
+      else openModal({type:'origpreview',orig,origId:`${k.id}-${week}`,week,kidName:k.name,note:'표에서 요일과 교시를 찾지 못해 시간표에는 넣지 못했어요. 원본만 저장해요.'});
+    }else if(/^image\//.test(file.type)||/\.(jpe?g|png|webp)$/i.test(file.name)){
+      const b64=await shrinkImage(file),week=ymd(mondayOf(S.weekDate));
+      S.origMsg='';
+      openModal({type:'origpreview',orig:{type:'image',mime:'image/jpeg',b64},origId:`${k.id}-${week}`,week,kidName:k.name,note:'사진은 글자를 자동으로 읽을 수 없어서 원본만 저장해요. 시간표에도 넣으려면 이 사진을 Claude 대화에 보내 주세요.'});
+    }else{S.origMsg='HWP 파일이나 사진(JPG·PNG)만 올릴 수 있어요.';render()}
+  }catch(e){S.origMsg='파일을 읽지 못했어요. 다른 파일로 다시 해 주세요.';render()}
 }
 function origTable(cells){
   const rows={};(cells||[]).forEach(c=>{(rows[c.r]=rows[c.r]||[]).push(c)});
@@ -1074,7 +1178,8 @@ function renderOrig(k){
   else if(o.data.type==='image')body=`${zoomBtn}<div class="origimg${S.origZoom?' zoom':''}"><img src="data:${esc(o.data.mime)};base64,${o.data.b64}" alt="${esc(k.name)} 주간학습안내 원본"></div>`;
   else body=`${zoomBtn}<div class="origwrap${S.origZoom?' zoom':''}"><h3 class="origtitle">${esc(o.data.title||'주간학습안내')}</h3>${origTable(o.data.cells)}</div>`;
   return `<section style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
-    <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}</div>
+    <div class="planhead" style="margin-top:0"><button class="navbtn" type="button" data-wk="-1" aria-label="지난주">‹</button><h3>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</h3><button class="navbtn" type="button" data-wk="1" aria-label="다음 주">›</button>${isThis?'':'<button class="chip" type="button" data-wk="0">이번 주</button>'}${S.admin&&S.canWrite?`<span class="upinline"><label class="chip filebtn">+ 새 학습안내 넣기<input type="file" id="f-origup" accept=".hwp,.HWP,image/*"></label></span>`:''}</div>
+    ${S.origMsg?`<p class="notice">${esc(S.origMsg)}</p>`:''}
     ${body}</section>`;
 }
 function renderMonth(k){
@@ -1162,10 +1267,17 @@ function renderModal(){
       ${full?`<p class="notice">${MSG_MAX}개가 꽉 찼어요. 저장하면 가장 오래된 말이 지워져요.</p>`:''}
       <label class="field">내용<textarea id="f-msg" maxlength="200" style="min-height:110px">${esc(cur)}</textarea></label>
       <div class="actions">${m.id?'<button class="danger grow" type="button" data-act="delmsg">지우기</button>':''}<button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
+  }else if(m.type==='origpreview'){
+    const p=m.week.split('-').map(Number),mon=new Date(p[0],p[1]-1,p[2]),fri=new Date(p[0],p[1]-1,p[2]+4);
+    h=`<form class="sheet" id="opForm"><h3>${esc(m.kidName)} 학습안내 원본 저장</h3>
+      <p><b>${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()}</b> 주의 원본으로 저장해요. 다른 주라면 취소하고, 학습안내 탭에서 ‹ › 로 주를 바꾼 뒤 다시 올려 주세요.</p>
+      <p class="notice">${esc(m.note)}</p>
+      ${m.orig.type==='image'?`<img src="data:image/jpeg;base64,${m.orig.b64}" alt="올릴 사진" style="max-height:40vh;object-fit:contain;border:1px solid var(--line);border-radius:10px">`:''}
+      <div class="actions"><button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
   }else if(m.type==='planpreview'){
     const keys=Object.keys(m.doc.days).sort();
     h=`<form class="sheet" id="ppForm"><h3>${esc(m.kidName)} 주간학습안내를 읽었어요</h3>
-      <p>${m.doc.title?esc(m.doc.title)+' · ':''}${keys.length}일치${m.doc.notices.length?` · 가정통신 ${m.doc.notices.length}개`:''}. 파일을 읽은 결과라 틀릴 수 있어요.</p>
+      <p>${m.doc.title?esc(m.doc.title)+' · ':''}${keys.length}일치${m.doc.notices.length?` · 가정통신 ${m.doc.notices.length}개`:''}. 파일을 읽은 결과라 틀릴 수 있어요.${m.orig?' 저장하면 시간표에 넣고, 원본도 학습안내 탭에 저장해요.':''}</p>
       ${m.exists?'<p class="notice">이미 저장된 같은 주 계획을 이 내용으로 바꿔요.</p>':''}
       <div class="pvlist">${keys.map(dk=>{const v=m.doc.days[dk],p=dk.split('-').map(Number),dt=new Date(p[0],p[1]-1,p[2]);return `<div><b>${p[1]}/${p[2]} ${DAYS[dt.getDay()]}</b>${v.morning?` · 아침: ${esc(v.morning)}`:''}<br>${v.periods.map(x=>`${esc(x.p)}교시 ${esc(x.subject)}`).join(', ')}</div>`}).join('')}${m.doc.supplies?`<div><b>준비물</b><br>${esc(m.doc.supplies)}</div>`:''}</div>
       <div class="actions"><button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
@@ -1226,9 +1338,13 @@ document.addEventListener('submit',ev=>{
   }else if(f.id==='msgForm'){
     const t=$('#f-msg').value.trim();if(!t&&!m.id){closeModal();return}
     saveMsg(m.who,m.id||null,t);closeModal();toast(t?'저장했어요':'지웠어요');
+  }else if(f.id==='opForm'){
+    const p=m.week.split('-').map(Number);saveOrig(m.origId,m.orig);
+    S.weekDate=new Date(p[0],p[1]-1,p[2]);S.tab='orig';closeModal();ensureChecks();render();
   }else if(f.id==='ppForm'){
     const {path,doc}=m;
     if(S.db)write(path,()=>S.db.doc(path).set(clone(doc)));
+    if(m.orig)saveOrig(m.origId,m.orig);
     const p=doc.week.split('-').map(Number);S.weekDate=new Date(p[0],p[1]-1,p[2]);S.kidId=doc.kid;S.tab='week';
     closeModal();ensureChecks();if(S.planKey===path)S.plan=clone(doc);
     render();toast('주간학습안내를 저장했어요');
@@ -1316,6 +1432,7 @@ document.addEventListener('change',e=>{
   if(!t.files||!t.files[0])return;const f=t.files[0];
   if(t.id==='f-mealimg'){t.value='';readMenu(f)}
   else if(t.id==='f-planfile'){t.value='';readPlan(f)}
+  else if(t.id==='f-origup'){t.value='';uploadOrig(f)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.modal)closeModal()});
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&S.kids[h]&&h!==S.kidId){S.kidId=h;ensureChecks();render()}});
@@ -1363,8 +1480,8 @@ const Remote={url:'',pending:0,
   loadLocal(){try{const j=JSON.parse(localStorage.getItem('ctt-local')||'{}');if(j&&typeof j==='object')Store.remote=j}catch(e){}},
   async load(){
     if(!this.url){return}
-    try{const r=await fetch(this.url+'?t='+Date.now(),{cache:'no-store'});const j=await r.json();
-      if(j.ok&&this.pending===0){Store.remote=j.docs||{};this.saveLocal();Store.notify()}
+    try{const r=await fetch(this.url+'?exclude=origu/&t='+Date.now(),{cache:'no-store'});const j=await r.json();
+      if(j.ok&&this.pending===0){const d=j.docs||{};for(const k of Object.keys(d))if(k.startsWith('origu/'))delete d[k];Store.remote=d;this.saveLocal();Store.notify()}
     }catch(e){}
   },
   async set(path,data){
@@ -1376,6 +1493,9 @@ const Remote={url:'',pending:0,
     catch(e){throw {code:'unavailable'}}
     finally{this.pending--}
   },
+  // 원본(사진·표)은 크기가 커서 휴대폰 저장소에 넣지 않고 바로 시트에만 저장해요
+  async raw(path,data){const r=await fetch(this.url,{method:'POST',body:JSON.stringify({op:'set',path,data})});const j=await r.json();if(!j.ok)throw {code:'unavailable'}},
+  async prefix(pre){const r=await fetch(this.url+'?prefix='+encodeURIComponent(pre)+'&t='+Date.now(),{cache:'no-store'});const j=await r.json();const out={};for(const [k,v] of Object.entries(j.docs||{}))if(k.startsWith(pre))out[k]=v;return out},
   log(row){if(this.url)fetch(this.url,{method:'POST',body:JSON.stringify({op:'log',row})}).catch(()=>{})}
 };
 const shimDb={
@@ -1434,7 +1554,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261203231034';
+const APP_BUILD='b-20261204032423';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
