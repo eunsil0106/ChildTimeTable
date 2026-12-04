@@ -1001,7 +1001,7 @@ function planFromHwp(p,kidId){
   const monday=mondayOf(new Date(year,month-1,first.day-(first.dow-1)));
   const dateOf=dow=>ymd(new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+dow-1));
   const valAt=(r,dc)=>{const c=(byRow[r]||[]).find(c=>c.c>=labelMax&&c.c<=dc.c&&dc.c<c.c+c.cs);return c?c.t:[]};
-  const join=a=>a.join(' · ').replace(/[\s,]+$/,'').trim();
+  const join=a=>a.join(' · ').replace(/,\s*·\s*/g,', ').replace(/\s{2,}/g,' ').replace(/[\s,]+$/,'').trim();
   const subj=a=>{const x=a.join(' ').trim();return /^[가-힣](\s[가-힣])+$/.test(x)?x.replace(/\s/g,''):x};
   const days={};dayCols.forEach(dc=>{days[dateOf(dc.dow)]={morning:'',periods:[]}});
   let supplies='';const notices=[];
@@ -1614,7 +1614,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261204034310';
+const APP_BUILD='b-20261204035837';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
