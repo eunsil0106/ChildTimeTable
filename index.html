@@ -535,7 +535,9 @@ function holidayOn(date){const ds=ymd(date);return (S.calendar.holidays||[]).fin
 function shortOn(k,date){return ((S.calendar.short||{})[k&&k.id]||{})[ymd(date)]||null}
 function eventsOn(k,date){
   const dow=date.getDay(),ds=ymd(date),hol=holidayOn(date),sh=shortOn(k,date);
-  return (k?.events||[]).filter(e=>e.date?e.date===ds:(e.days||[]).includes(dow)).map(e=>{
+  // 학원 방학처럼 기간 동안 빼는 일정 (settings/calendar 의 skips: 이름에 match 가 들어간 일정)
+  const skips=(S.calendar.skips||[]).filter(x=>ds>=x.from&&ds<=x.to&&(!x.kids||x.kids.includes(k&&k.id)));
+  return (k?.events||[]).filter(e=>e.date?e.date===ds:(e.days||[]).includes(dow)).filter(e=>!skips.some(x=>String(e.title||'').includes(x.match))).map(e=>{
     if(e.kind!=='school')return e;
     if(hol)return null;
     if(sh)return {...e,end:sh.end,_short:sh,title:`학교 (${sh.periods}교시${sh.note?' · '+sh.note:''})`};
@@ -1659,7 +1661,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261220103657';
+const APP_BUILD='b-20261220103830';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
