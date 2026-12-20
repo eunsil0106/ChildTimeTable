@@ -169,6 +169,7 @@ button.mcell:hover{border-color:var(--kid)}
 .blk.seg:hover{outline:2px solid var(--kid)}
 .blk.seg.warn b{color:var(--warn)}
 .whs{display:block;font-size:11px;color:var(--muted);font-weight:500;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding:2px 4px 0}
+.whs.hol{color:var(--kid);font-weight:700}
 .pt{display:block;font-weight:400;color:var(--muted);font-size:10.5px}
 .editlink{border:0;background:none;color:var(--muted);font-size:12.5px;text-decoration:underline;padding:4px}
 
@@ -458,7 +459,7 @@ const KIDCOLORS={scarlet:'#F2542D',black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF
 const KID_COLOR_BY_ID={yeonwoo:'scarlet',seowoo:'purple',eunwoo:'sky'};
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={mealView:'orig',origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={calendar:{},mealView:'orig',origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -517,7 +518,7 @@ function saveKid(id,patch){
 /* ---------- items for a day ---------- */
 function itemsFor(k,date){
   const dow=date.getDay();
-  const ev=(k?.events||[]).filter(e=>e.date?e.date===ymd(date):(e.days||[]).includes(dow)).sort((a,b)=>toMin(a.start)-toMin(b.start)||toMin(a.end)-toMin(b.end));
+  const ev=eventsOn(k,date).sort((a,b)=>toMin(a.start)-toMin(b.start)||toMin(a.end)-toMin(b.end));
   const rt=(k?.routine||[]).filter(r=>!r.days||r.days.includes(dow));
   const td=((S.checks.todos||{})[ymd(date)]||[]);
   return {ev,rt,td,keys:[...ev.map(e=>'e:'+e.id),...td.map(t=>'t:'+t.id),...rt.map(r=>'r:'+r.id)]};
@@ -529,7 +530,22 @@ function checksPathFor(){const d=S.tab==='month'?S.month:S.date;return S.kidId?`
 const ALLERGENS=['','난류','우유','메밀','땅콩','대두','밀','고등어','게','새우','돼지고기','복숭아','토마토','아황산염','호두','닭고기','쇠고기','오징어','조개류','잣'];
 const DEFAULT_BELLS=[{k:'morning',start:'08:30',end:'09:00'},{k:'p',p:1,start:'09:00',end:'09:40'},{k:'p',p:2,start:'09:50',end:'10:30'},{k:'p',p:3,start:'10:50',end:'11:30'},{k:'p',p:4,start:'11:40',end:'12:20'},{k:'lunch',start:'12:20',end:'13:00'},{k:'p',p:5,start:'13:00',end:'13:40'}];
 function bellsOf(k){return Array.isArray(k?.bells)&&k.bells.length?k.bells:DEFAULT_BELLS}
-function segsFor(k,ev){const s=toMin(ev.start),en=toMin(ev.end);return bellsOf(k).filter(b=>toMin(b.start)<en&&toMin(b.end)>s).map(b=>({...b,start:toMin(b.start)<s?ev.start:b.start,end:toMin(b.end)>en?ev.end:b.end}))}
+// 날짜별 학교 시간 조정 (settings/calendar): 쉬는 날·방학엔 학교 칸을 비우고, 단축 수업 날엔 N교시까지만
+function holidayOn(date){const ds=ymd(date);return (S.calendar.holidays||[]).find(h=>ds>=h.from&&ds<=h.to)||null}
+function shortOn(k,date){return ((S.calendar.short||{})[k&&k.id]||{})[ymd(date)]||null}
+function eventsOn(k,date){
+  const dow=date.getDay(),ds=ymd(date),hol=holidayOn(date),sh=shortOn(k,date);
+  return (k?.events||[]).filter(e=>e.date?e.date===ds:(e.days||[]).includes(dow)).map(e=>{
+    if(e.kind!=='school')return e;
+    if(hol)return null;
+    if(sh)return {...e,end:sh.end,_short:sh,title:`학교 (${sh.periods}교시${sh.note?' · '+sh.note:''})`};
+    return e;
+  }).filter(Boolean);
+}
+function segsFor(k,ev){
+  let bells=bellsOf(k);
+  if(ev._short){const sh=ev._short;bells=bells.filter(b=>b.k!=='p'||+b.p<=sh.periods);if(sh.lunchFrom)bells=bells.filter(b=>b.k!=='lunch').concat([{k:'lunch',start:sh.lunchFrom,end:sh.end}])}
+  const s=toMin(ev.start),en=toMin(ev.end);return bells.filter(b=>toMin(b.start)<en&&toMin(b.end)>s).map(b=>({...b,start:toMin(b.start)<s?ev.start:b.start,end:toMin(b.end)>en?ev.end:b.end}))}
 function mealsPathFor(){const d=S.tab==='meal'?S.mealMonth:(S.tab==='month'?S.month:(S.tab==='week'?(x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()+3))(mondayOf(S.weekDate)):S.date));return `meals/${ym(d)}`}
 function ensureMeals(){
   const path=mealsPathFor();
@@ -753,12 +769,13 @@ function renderToday(k){
   const n=keys.filter(x=>done[x]).length,total=keys.length,pct=total?Math.round(n/total*100):0;
   const isToday=sameDay(d,new Date());const nowM=new Date().getHours()*60+new Date().getMinutes();
   const msg=!total?'이 날은 정해진 일정이 없어요':n===total?'오늘 할 일을 모두 끝냈어요!':`${total-n}개 남았어요`;
-  const evHtml=ev.length?ev.map(e=>{
+  const hol=holidayOn(d);
+  const evHtml=(hol?`<li class="empty">${esc(hol.label)}이라 학교 수업이 없어요</li>`:'')+(ev.length?ev.map(e=>{
     const key='e:'+e.id,on=!!done[key],now=isToday&&toMin(e.start)<=nowM&&nowM<toMin(e.end);
     return `<li class="item${on?' checked':''}${now?' now':''}" style="--kc:${kc(e.kind||'home')}">
       <button class="check" type="button" data-check="${esc(key)}" aria-pressed="${on}" aria-label="${esc(e.title)} ${on?'완료 취소':'완료'}" ${S.canWrite?'':'disabled'}>${CHECK_SVG}</button>
       <span class="name">${e.date?'<span class="once">1회</span>':''}${esc(e.title)}${e.note?`<span class="note">${esc(e.note)}</span>`:''}${now?'<span class="note" style="color:var(--kid);font-weight:700">지금 하는 중</span>':''}</span>
-      <span class="t">${fmtT(e.start)}<br>~ ${fmtT(e.end)}</span></li>`}).join(''):'<li class="empty">일정이 없어요</li>';
+      <span class="t">${fmtT(e.start)}<br>~ ${fmtT(e.end)}</span></li>`}).join(''):(hol?'':'<li class="empty">일정이 없어요</li>'));
   const rtHtml=rt.length?rt.map(r=>{
     const key='r:'+r.id,on=!!done[key];
     return `<li class="item${on?' checked':''}" style="--kc:var(--kid)">
@@ -824,11 +841,11 @@ function renderWeek(k){
   ${S.admin?'<span class="uprow"><button class="ghost" type="button" data-act="kinds">종류 관리</button><button class="primary" type="button" data-act="adde">+ 일정 추가</button></span>':''}</div>
   ${S.mobile?`<div class="daychips" role="tablist" aria-label="요일" style="--n:${allCols.length}">${allCols.map(c=>{const d=dateOf(c);return `<button type="button" class="daychip${c===todayDow?' istoday':''}" data-wday="${c}" aria-selected="${c===S.wday}"><b>${DAYS[c]}</b><small>${d.getMonth()+1}/${d.getDate()}</small></button>`}).join('')}</div>`:''}
   <div class="weekwrap"><div class="week" style="--cols:${cols.length}">
-  <div class="wh" style="left:0"></div>${cols.map(c=>{const d=dateOf(c);const sp=(pdays[ymd(d)]||{}).supplies;return `<div class="wh${c===todayDow?' today':''}">${DAYS[c]} <small class="whd">${d.getMonth()+1}/${d.getDate()}</small>${sp?`<small class="whs" title="${esc(sp)}">준비물: ${esc(sp)}</small>`:''}</div>`}).join('')}
+  <div class="wh" style="left:0"></div>${cols.map(c=>{const d=dateOf(c);const sp=(pdays[ymd(d)]||{}).supplies;const hol=holidayOn(d);return `<div class="wh${c===todayDow?' today':''}">${DAYS[c]} <small class="whd">${d.getMonth()+1}/${d.getDate()}</small>${hol?`<small class="whs hol">${esc(hol.label)}</small>`:''}${sp&&!hol?`<small class="whs" title="${esc(sp)}">준비물: ${esc(sp)}</small>`:''}</div>`}).join('')}
   <div class="axis" style="height:${H+8}px">${axis}</div>`;
   for(const c of cols){
     const dk=ymd(dateOf(c)),pd=pdays[dk];
-    const lay=layout(evs.filter(e=>e.date?e.date===dk:(e.days||[]).includes(c)));
+    const lay=layout(eventsOn(k,dateOf(c)));
     html+=`<div class="track${c===todayDow?' today':''}" style="height:${H+8}px;--hour:${60*PX}px">`;
     for(const {e,lane,n} of lay){
       const s=toMin(e.start),en=toMin(e.end),top=(s-lo)*PX,h=Math.max((en-s)*PX,18),w=100/n;
@@ -1335,7 +1352,7 @@ function renderModal(){
       <div class="actions"><button class="ghost" type="button" data-act="close">취소</button><button class="primary" type="submit">저장</button></div></form>`;
   }else if(m.type==='dayplan'){
     const k=kid(),day=(S.plan.days||{})[m.date]||{},p=m.date.split('-').map(Number),dt=new Date(p[0],p[1]-1,p[2]);
-    const ev=(k.events||[]).find(x=>x.id===m.ev),ml=(S.meals.days||{})[m.date];
+    const ev=eventsOn(k,dt).find(x=>x.id===m.ev),ml=(S.meals.days||{})[m.date];
     const row=(l,t,c)=>`<div class="per"><span class="pn">${l}<small class="pt">${t}</small></span><span>${c}</span></div>`;
     const rows=(ev?segsFor(k,ev):[]).map(g=>{const t=`${h12(toMin(g.start))}~${h12(toMin(g.end))}`;
       if(g.k==='morning')return row('아침',t,`<b>${esc(day.morning||'아침활동')}</b>`);
@@ -1544,6 +1561,7 @@ async function start(){
     ensureChecks();render();
   },e=>{clearTimeout(slow);S.status='nodb';render()});
   db.doc('weather/bucheon').onSnapshot(s=>{S.weather=s.exists?clone(s.data()):{};render()},()=>{});
+  db.doc('settings/calendar').onSnapshot(s=>{S.calendar=s.exists&&s.data()?clone(s.data()):{};render()},()=>{});
   db.doc('settings/kinds').onSnapshot(s=>{const d=s.exists?s.data():null;S.kindList=d&&Array.isArray(d.list)?clone(d.list):null;render()},()=>{});
   db.doc('settings/admin').onSnapshot(s=>{if(s.exists&&s.data().pin)S.pin=String(s.data().pin)},()=>{});
   setInterval(()=>{if(!S.modal&&S.tab!=='month'&&S.status==='ready')render()},60000);
@@ -1629,6 +1647,7 @@ async function loadWeather(){
 function boot(data){
   for(const [id,k] of Object.entries(data.kids||{}))Store.docs['kids/'+id]={...k,id};
   for(const [m,v] of Object.entries(data.meals||{}))Store.docs['meals/'+m]=v;
+  if(data.calendar)Store.docs['settings/calendar']=data.calendar;
   for(const [id,v] of Object.entries(data.plans||{}))Store.docs['plans/'+id]=v;
   Remote.url=data.sheetUrl||'';
   Remote.loadLocal();
@@ -1640,7 +1659,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261220103306';
+const APP_BUILD='b-20261220103657';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
