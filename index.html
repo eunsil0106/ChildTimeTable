@@ -542,7 +542,11 @@ function eventsOn(k,date){
     if(hol)return null;
     if(sh)return {...e,end:sh.end,_short:sh,title:`학교 (${sh.periods}교시${sh.note?' · '+sh.note:''})`};
     return e;
-  }).filter(Boolean);
+  }).filter(Boolean).map(e=>{
+    // 기간 동안 시간이 바뀌는 일정 (settings/calendar 의 retime: 방학 중 방과후·늘봄 등)
+    const rt=(S.calendar.retime||[]).find(x=>ds>=x.from&&ds<=x.to&&(!x.kids||x.kids.includes(k&&k.id))&&(!x.kind||e.kind===x.kind)&&(!x.match||x.match.some(m=>String(e.title||'').includes(m))));
+    return rt?{...e,start:rt.start,end:rt.end,note:rt.label||e.note}:e;
+  });
 }
 function segsFor(k,ev){
   let bells=bellsOf(k);
@@ -1661,7 +1665,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261220103830';
+const APP_BUILD='b-20261220104830';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
