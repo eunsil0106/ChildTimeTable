@@ -419,6 +419,14 @@ body{background-image:var(--kid-pattern,none),var(--kid-glow,none);background-si
 .origt td{border:1px solid #8a8f93;padding:4px 5px;vertical-align:middle;text-align:center;line-height:1.35;word-break:keep-all}
 .origt td.long{text-align:left}
 .origtitle{text-align:center;font-family:var(--f-display);font-weight:400;font-size:20px;margin:2px 0 8px}
+/* 휴대폰 일주일 보기 */
+.weekwrap.compact .wh{display:block;padding:4px 0;font-size:11.5px;position:static}
+.weekwrap.compact .wh .whd{display:block;font-size:10px}
+.weekwrap.compact .wh .whs{display:none}
+.weekwrap.compact .wh.today::after{display:none}
+.weekwrap.compact .axis span{font-size:9.5px;right:2px}
+.blk.cmp{font-size:10px;line-height:1.2;padding:1px 2px;font-weight:700;word-break:keep-all;overflow:hidden;text-align:center;display:flex;align-items:flex-start;justify-content:center}
+button.blk.cmp{cursor:pointer;border:1px solid rgba(0,0,0,.06)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -459,7 +467,7 @@ const KIDCOLORS={scarlet:'#F2542D',black:'#2A2A2A',purple:'#7B4FC9',sky:'#2B92CF
 const KID_COLOR_BY_ID={yeonwoo:'scarlet',seowoo:'purple',eunwoo:'sky'};
 const isDark=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
 const CHECK_SVG='<svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>';
-const S={calendar:{},mealView:'orig',origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
+const S={weekMode:(()=>{try{return localStorage.getItem('ctt-wmode')||'day'}catch(e){return 'day'}})(),calendar:{},mealView:'orig',origMsg:'',origCache:{},origZoom:false,msgs:{},msgsKey:null,unsubMsgs:null,weather:{},mobile:false,wday:null,plan:{},planKey:null,unsubPlan:null,weekDate:new Date(),planArmed:false,sample:null,sampleState:'unknown',imgLim:null,reading:false,readMsg:'',ctl:null,db:null,status:'loading',kids:{},kidId:null,meals:{},mealsKey:null,unsubMeals:null,mealMonth:new Date(),tab:'today',date:new Date(),month:new Date(),admin:false,pin:'1234',checks:{},checksKey:null,unsubChecks:null,canWrite:true,modal:null,armed:false};
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -833,8 +841,9 @@ function renderWeek(k){
   let lo=7*60,hi=22*60;
   evs.forEach(e=>{lo=Math.min(lo,Math.floor(toMin(e.start)/60)*60);hi=Math.max(hi,Math.ceil(toMin(e.end)/60)*60)});
   if(S.wday==null||!allCols.includes(S.wday))S.wday=allCols.includes(new Date().getDay())?new Date().getDay():1;
-  const cols=S.mobile?[S.wday]:allCols;
-  const PX=1.3,H=(hi-lo)*PX,nowM=new Date().getHours()*60+new Date().getMinutes();
+  const compact=S.mobile&&S.weekMode==='week';
+  const cols=S.mobile&&!compact?[S.wday]:allCols;
+  const PX=compact?0.9:1.3,H=(hi-lo)*PX,nowM=new Date().getHours()*60+new Date().getMinutes();
   const mon=mondayOf(S.weekDate),isThis=sameDay(mon,mondayOf(new Date())),todayDow=isThis?new Date().getDay():-1;
   const dateOf=c=>new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+((c+6)%7));
   const sat=dateOf(6),pdays=S.plan.days||{};
@@ -845,8 +854,9 @@ function renderWeek(k){
   ${S.plan.title?`<p style="margin:0;color:var(--muted);font-size:13px">${esc(S.plan.title)} · 학교 칸을 누르면 수업 내용을 자세히 볼 수 있어요.</p>`:'<p style="margin:0;color:var(--muted);font-size:13px">이 주의 주간학습안내가 아직 없어요.</p>'}
   <div class="weektools"><div class="legend">${kindList().filter(x=>used.includes(x.id)).map(x=>`<span class="badge" style="--kc:${kc(x.id)}">${esc(x.label)}</span>`).join('')}</div>
   ${S.admin?'<span class="uprow"><button class="ghost" type="button" data-act="kinds">종류 관리</button><button class="primary" type="button" data-act="adde">+ 일정 추가</button></span>':''}</div>
-  ${S.mobile?`<div class="daychips" role="tablist" aria-label="요일" style="--n:${allCols.length}">${allCols.map(c=>{const d=dateOf(c);return `<button type="button" class="daychip${c===todayDow?' istoday':''}" data-wday="${c}" aria-selected="${c===S.wday}"><b>${DAYS[c]}</b><small>${d.getMonth()+1}/${d.getDate()}</small></button>`}).join('')}</div>`:''}
-  <div class="weekwrap"><div class="week" style="--cols:${cols.length}">
+  ${S.mobile?`<div class="viewsw" role="group" aria-label="보기"><button type="button" class="chip" data-wmode="day" aria-pressed="${!compact}">하루</button><button type="button" class="chip" data-wmode="week" aria-pressed="${compact}">일주일</button></div>`:''}
+  ${S.mobile&&!compact?`<div class="daychips" role="tablist" aria-label="요일" style="--n:${allCols.length}">${allCols.map(c=>{const d=dateOf(c);return `<button type="button" class="daychip${c===todayDow?' istoday':''}" data-wday="${c}" aria-selected="${c===S.wday}"><b>${DAYS[c]}</b><small>${d.getMonth()+1}/${d.getDate()}</small></button>`}).join('')}</div>`:''}
+  <div class="weekwrap${compact?' compact':''}"><div class="week" style="--cols:${cols.length}${compact?`;grid-template-columns:30px repeat(${cols.length},minmax(0,1fr))`:''}">
   <div class="wh" style="left:0"></div>${cols.map(c=>{const d=dateOf(c);const sp=(pdays[ymd(d)]||{}).supplies;const hol=holidayOn(d);return `<div class="wh${c===todayDow?' today':''}">${DAYS[c]} <small class="whd">${d.getMonth()+1}/${d.getDate()}</small>${hol?`<small class="whs hol">${esc(hol.label)}</small>`:''}${sp&&!hol?`<small class="whs" title="${esc(sp)}">준비물: ${esc(sp)}</small>`:''}</div>`}).join('')}
   <div class="axis" style="height:${H+8}px">${axis}</div>`;
   for(const c of cols){
@@ -856,6 +866,14 @@ function renderWeek(k){
     for(const {e,lane,n} of lay){
       const s=toMin(e.start),en=toMin(e.end),top=(s-lo)*PX,h=Math.max((en-s)*PX,18),w=100/n;
       const pos=`top:${top}px;height:${h-2}px;left:calc(${w*lane}% + 3px);width:calc(${w}% - 6px);--kc:${kc(e.kind||'home')}`;
+      if(compact){
+        // 일주일 보기(휴대폰): 이름만 짧게, 누르면 자세히
+        const tag2=e.kind==='school'?'button':(S.admin?'button':'div');
+        const attr=e.kind==='school'?`type="button" data-dayplan="${dk}" data-ev="${esc(e.id)}"`:(S.admin?`type="button" data-edite="${esc(e.id)}"`:'');
+        const nm=e.kind==='school'?'학교':String(e.title||'').replace(/^(방과후|늘봄)_/,'');
+        html+=`<${tag2} ${attr} class="blk cmp" style="top:${top}px;height:${h-2}px;left:calc(${w*lane}% + 1px);width:calc(${w}% - 2px);--kc:${kc(e.kind||'home')}" title="${esc(e.title)} ${fmtT(e.start)}~${fmtT(e.end)}${e.note?' · '+esc(e.note):''}">${esc(nm)}</${tag2}>`;
+        continue;
+      }
       if(e.kind==='school'){
         const segs=segsFor(k,e),per=pd?.periods||[],al=k.allergies||[];
         for(const g of segs){
@@ -1507,6 +1525,7 @@ document.addEventListener('click',ev=>{
     S.modal.keepFocus=true;renderModal();return}
   if(d.readmsg){toggleRead(d.readmsg,d.mid);return}
   if(d.msg){openModal({type:'msg',who:d.msg,id:d.mid||null});return}
+  if(d.wmode){S.weekMode=d.wmode;try{localStorage.setItem('ctt-wmode',d.wmode)}catch(e){}render();return}
   if(d.wday!==undefined){S.wday=+d.wday;render();return}
   if(d.dayplan){openModal({type:'dayplan',date:d.dayplan,ev:d.ev});return}
   if(d.edite&&S.admin){const e=(kid().events||[]).find(x=>x.id===d.edite);if(e)openModal({type:'event',data:clone(e)});return}
@@ -1665,7 +1684,7 @@ function boot(data){
 }
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{})}
 // 앱을 오래 켜 두었다가 다시 볼 때, 새 버전이 올라와 있으면 화면을 새로 불러와요
-const APP_BUILD='b-20261220105454';
+const APP_BUILD='b-20261220105719';
 (function(){const check=async()=>{try{const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text();const m=t.match(new RegExp("const APP_"+"BUILD='([^']+)'"));
     if(m&&m[1]!==APP_BUILD&&!document.querySelector('.modal:not([hidden])'))location.reload()}catch(e){}};
   check();document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});setInterval(check,10*60000);})();
